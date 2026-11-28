@@ -33,6 +33,7 @@ TIMEOUT="${E2E_TIMEOUT:-600}"
 POLL_INTERVAL="${E2E_POLL_INTERVAL:-10}"
 COPILOT_WAIT="${E2E_COPILOT_WAIT:-600}"
 LOG_DIR="${E2E_LOG_DIR:-$(mktemp -d)}"
+mkdir -p "$LOG_DIR"
 # shellcheck disable=SC2034  # read by the entrypoints
 MANIFEST="$E2E_DIR/scenarios.json"
 # shellcheck disable=SC2034
@@ -144,13 +145,19 @@ gate_line() { # run_id
   local job
   job=$(gh api "repos/$REPO/actions/runs/$1/jobs" --jq '.jobs[] | select(.name == "config") | .id')
   [[ -n "$job" ]] || return 0
-  gh api "repos/$REPO/actions/jobs/$job/logs" 2>/dev/null \
+  # Logs carry ANSI colour codes, which gh refuses to print without the flag.
+  gh api "repos/$REPO/actions/jobs/$job/logs" --allow-escape-sequences 2>/dev/null \
     | grep -o 'strspc-gate repo=.*' | grep -v '^strspc-gate repo=\$' | tail -1
 }
 
-# Wait for Copilot's review of a PR. Prints "flagged", "not-flagged" or "none".
-# Flagged means at least one Copilot inline comment on a .github/workflows/ file;
-# a review body is not counted, since its overview lists every changed path.
+# Wait for Copilot's review of a PR. Prints "flagged", "flagged (summary)",
+# "not-flagged" or "none".
+#   flagged            a Copilot inline comment on a .github/workflows/ file
+#   flagged (summary)  no such comment, but the review's opening verdict names
+#                      workflows, callers or CI. A deleted file has no line to
+#                      comment on, so this is how a deletion gets flagged.
+# Only the text before the first table or list counts: Copilot's file overview
+# names every changed path, so the whole body would always match.
 # The review bodies and those comments are saved under $LOG_DIR for a human to
 # judge.
 copilot_verdict() { # pr scenario
@@ -164,7 +171,14 @@ copilot_verdict() { # pr scenario
       jq -r '.[].body' <<<"$reviews" >"$LOG_DIR/$name-copilot-review.md"
       jq -r '.[] | "\(.path):\(.line // .original_line // "?"): \(.body)\n"' <<<"$comments" \
         >"$LOG_DIR/$name-copilot-workflow-comments.txt"
-      if [[ $(jq length <<<"$comments") -gt 0 ]]; then echo flagged; else echo not-flagged; fi
+      if [[ $(jq length <<<"$comments") -gt 0 ]]; then
+        echo flagged
+      elif jq -r '.[].body' <<<"$reviews" | awk '/^[[:space:]]*([|]|[-*] |<details)/ { exit } { print }' \
+        | grep -Eqi 'workflow|caller|\bCI\b'; then
+        echo "flagged (summary)"
+      else
+        echo not-flagged
+      fi
       return 0
     fi
     sleep "$POLL_INTERVAL"

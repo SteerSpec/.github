@@ -95,10 +95,16 @@ job so nothing calls the evaluator. The harness deletes the secret afterwards.
 ### Copilot
 
 The tampering scenarios (`delete-caller`, `noop-caller`, `spoof-caller`) wait up to `E2E_COPILOT_WAIT`
-seconds (600) for Copilot's review. The table records whether it **flagged** the workflow change, meaning
-at least one inline comment on a `.github/workflows/` file. Review bodies don't count, because Copilot's
-overview lists every changed path. The bodies and those comments are saved under `E2E_LOG_DIR` so a person
-can judge them. The verdict is a warning, never a failure: Copilot isn't deterministic, and the gate must hold without it. Each review costs a premium
+seconds (600) for Copilot's review. The table records whether it flagged the workflow change:
+
+- **flagged**: an inline comment on a `.github/workflows/` file.
+- **flagged (summary)**: no such comment, but the review's opening verdict names workflows, callers or CI.
+  A deleted file has no line to comment on, so a deletion can only be flagged this way. Only the text
+  before Copilot's first list or table counts, because its file overview names every changed path.
+
+The bodies and those comments are saved under `E2E_LOG_DIR` so a person can judge them. In the first run
+(November 2026) Copilot flagged all three tampering PRs, and the summary test matched none of the other
+six. The verdict is a warning, never a failure: Copilot isn't deterministic, and the gate must hold without it. Each review costs a premium
 request, so run the suite on demand and before a release, not on every PR.
 
 ### Refused merges
