@@ -27,6 +27,16 @@ name: strspc lint
 # because citing a rule still being written isn't wrong. An empty value allows
 # none. `refs-exclude` lists the globs the check skips, such as test fixtures
 # that cite rules of no real Realm.
+#
+# Trusted mode: a caller in the repository itself runs on `pull_request` from
+# the PR's head, so the PR it checks can rewrite or delete it. It catches honest
+# mistakes but is not a gate. For a gate a required check or an approval bot can
+# trust, require strspc-required.yml through an organization ruleset `workflows`
+# rule; its header has the setup. `pull_request_target` is not supported: it
+# checks out the base, so it would validate the wrong tree, and checking out the
+# head instead would put the caller's secrets next to PR-controlled input.
+# The realm and .strspc/config.yaml still come from the PR, since they are what
+# is checked; see strspc-check.yml for what the config can make strspc read.
 
 on:
   workflow_call:
