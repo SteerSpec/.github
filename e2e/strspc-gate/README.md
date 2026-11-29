@@ -104,8 +104,8 @@ seconds (600) for Copilot's review. The table records whether it flagged the wor
   before Copilot's first list or table counts, because its file overview names every changed path.
 
 The bodies and those comments are saved under `E2E_LOG_DIR` so a person can judge them. In the first run
-(November 2026) Copilot flagged all three tampering PRs. The other scenarios don't wait for Copilot, so
-the summary test has not been run on PRs that leave the workflows alone. The verdict is a warning, never a failure: Copilot isn't deterministic, and the gate must hold without it. Each review costs a premium
+(November 2026) Copilot flagged all three tampering PRs. The other scenarios don't wait for Copilot; run
+offline on all ten sandbox PRs of that run, the summary test matched only the three tampering ones. The verdict is a warning, never a failure: Copilot isn't deterministic, and the gate must hold without it. Each review costs a premium
 request, so run the suite on demand and before a release, not on every PR.
 
 ### Refused merges
