@@ -172,8 +172,18 @@ jobs:
           TRUSTED_REALM: ${{ inputs.trusted-realm }}
         run: |
           set -euo pipefail
+          # The bytes parsed below must be the base's, not a file a symlink
+          # (planted by the PR, or restored from the base) points at.
+          if [[ -L .strspc ]]; then
+            echo "::error::.strspc is a symlink in this PR; the config can't be read from the base"
+            exit 1
+          fi
           if ! git checkout "$BASE_SHA" -- .strspc/config.yaml 2>/dev/null; then
             echo "::error::the base ($BASE_SHA) has no .strspc/config.yaml; an admin merges the first config with bypass, or sets STRSPC_CHECK=false until it lands"
+            exit 1
+          fi
+          if [[ -L .strspc/config.yaml ]]; then
+            echo "::error::.strspc/config.yaml is a symlink on the base; the config must be a regular file"
             exit 1
           fi
           git diff --quiet HEAD -- .strspc/config.yaml \
