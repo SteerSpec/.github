@@ -151,7 +151,15 @@ jobs:
             [[ -n "$src" && "$src" != *://* ]] || continue
             # Lexical, never through a symlink the PR may have planted.
             rel=$(realpath -m -s --relative-to="$top" -- "$src")
-            if [[ "$src" == /* || "$rel" == .. || "$rel" == ../* ]]; then
+            # An absolute path into the checkout is the PR's copy too, and so is
+            # one that only reaches it through a symlink: both fail, since the
+            # lexical path can't be restored from the base.
+            if [[ "$rel" == .. || "$rel" == ../* ]]; then
+              real=$(realpath -m --relative-to="$top" -- "$src")
+              if [[ "$real" != .. && "$real" != ../* ]]; then
+                echo "::error::rule source $src resolves into the checkout ($real); name it by a path relative to the repository"
+                exit 1
+              fi
               echo "rule source $src is outside the checkout; the PR can't change it"
               continue
             fi
