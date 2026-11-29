@@ -31,9 +31,10 @@ name: strspc check
 #
 # By default .strspc/config.yaml comes from the PR, and the config is untrusted
 # input: a PR could point it at empty rule sources and pass. strspc-required.yml
-# passes `config-from-base: true`, which reads the config from the PR's base
-# instead; the realm and the code under check still come from the PR. A config
-# read from the head can:
+# passes `config-from-base: true`, which reads the config, and every local
+# rule source it names, from the PR's base instead: the PR's code is judged by
+# rules already merged, and rules the PR adds or edits apply from the next PR.
+# A config read from the head can:
 #   - pick github:// rule sources. The token goes only to the GitHub API, and
 #     only for SteerSpec, the repository owner and STRSPC_TOKEN_OWNERS; any
 #     other URL scheme is refused.
@@ -74,9 +75,10 @@ on:
         default: false
       config-from-base:
         description: >
-          On a pull_request, read .strspc/config.yaml from the PR's base
-          commit instead of its head, so the PR can't choose its own rule
-          sources. A base with no config fails the job.
+          On a pull_request, read .strspc/config.yaml and every local rule
+          source it names from the PR's base commit instead of its head, so
+          the PR can't choose or empty its own rules. A base with no config
+          fails the job. Needs yq, which GitHub's Ubuntu runners include.
         type: boolean
         required: false
         default: false
@@ -123,7 +125,10 @@ jobs:
         with:
           version: ${{ inputs.cli-version }}
 
-      - name: Use the base branch's config
+      # The config and every local rule source it names come from the base, so
+      # the PR's code is judged by rules already merged. Without the sources,
+      # a PR could keep the config and empty the directory it points at.
+      - name: Use the base branch's config and local rule sources
         if: inputs.config-from-base && github.event_name == 'pull_request'
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -133,11 +138,34 @@ jobs:
             echo "::error::the base ($BASE_SHA) has no .strspc/config.yaml; an admin merges the first config with bypass, or sets STRSPC_CHECK=false until it lands"
             exit 1
           fi
-          if git diff --quiet HEAD -- .strspc/config.yaml; then
-            echo "config: base and head agree"
-          else
-            echo "::warning::this PR changes .strspc/config.yaml; it is checked against the base's config, and the change applies from the next PR"
-          fi
+          git diff --quiet HEAD -- .strspc/config.yaml \
+            || echo "::warning::this PR changes .strspc/config.yaml; it is checked against the base's config, and the change applies from the next PR"
+          top=$(git rev-parse --show-toplevel)
+          sources=$(yq -r '.rules[]? | .source | select(. != null)' .strspc/config.yaml)
+          while IFS= read -r src; do
+            [[ -n "$src" ]] || continue
+            if [[ "$src" == file://* ]]; then
+              src="${src#file://}"
+            elif [[ "$src" == *://* ]]; then
+              continue   # github:// and the like: fetched, not read from the tree
+            fi
+            rel=$(realpath -m --relative-to="$top" -- "$src")
+            if [[ "$rel" == .. || "$rel" == ../* ]]; then
+              echo "rule source $src is outside the checkout; the PR can't change it"
+              continue
+            fi
+            if [[ "$rel" == . ]]; then
+              echo "::error::rule source $src is the whole repository, so it can't be read from the base"
+              exit 1
+            fi
+            rm -rf -- "${top:?}/${rel:?}"
+            if git cat-file -e "$BASE_SHA:$rel" 2>/dev/null; then
+              git -C "$top" checkout "$BASE_SHA" -- "$rel"
+              echo "rule source $src: read from the base"
+            else
+              echo "::warning::rule source $src is not on the base; it is left out"
+            fi
+          done <<<"$sources"
 
       - name: Restore evaluation cache
         # Opt-in (see the `cache` input): cache.db holds the evaluator's

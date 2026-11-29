@@ -41,7 +41,8 @@ name: strspc required
 #
 # The called workflows are pinned to @v1, like the ref the ruleset should pin:
 # only the steerspec-sync App can move v1, so they carry the same trust as this
-# file. A ruleset pinned to a SHA under test still calls @v1; the e2e harness
+# file. A ruleset pinned to a SHA under test still calls @v1, which may lack
+# inputs this file passes (config-from-base) until v1 moves; the e2e harness
 # (e2e/strspc-gate) rewrites both pins to the SHA.
 #
 # The lifecycle diff is skipped only on a same-repository PR from
@@ -52,10 +53,11 @@ name: strspc required
 # Set the variable only where that branch is in the ruleset's scope, so it only
 # changes through PRs that were themselves diffed.
 #
-# .strspc/config.yaml is read from the PR's base, not its head, so the PR can't
-# point strspc check at empty rule sources or drop its dependencies. A PR that
-# changes the config is checked against the base's config; the change applies
-# from the next PR. A base with no config fails the check job.
+# .strspc/config.yaml and the local rule sources it names are read from the
+# PR's base, not its head, so the PR can't point strspc check at empty rule
+# sources, drop its dependencies or clear fail_on. The PR's code is checked
+# against rules already merged: a change to the config or to those rules
+# applies from the next PR. A base with no config fails the check job.
 #
 # Secrets come from the gated repository. A fork PR gets none, so its
 # strspc check runs static-only (no evaluator key).
