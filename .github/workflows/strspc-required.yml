@@ -25,11 +25,14 @@ name: strspc required
 #   STRSPC_RULES_PATH        realm directory                      rules/
 #   STRSPC_CORE              'true' for the core realm            false
 #   STRSPC_REFS              'true' validates Markdown citations  false
-#   STRSPC_REFS_ALLOW_STATE  states a citation may name           D
+#   STRSPC_REFS_ALLOW_STATE  states a citation may name; 'none'   D
+#                            allows none
 #   STRSPC_REFS_EXCLUDE      globs the citation check skips       (none)
 #   STRSPC_CLI_VERSION       strspc release                       latest
 #   STRSPC_LINT              'false' skips the realm lint         runs
 #   STRSPC_CHECK             'false' skips strspc check           runs
+#   STRSPC_RELEASE_BRANCH    branch whose PRs into main skip the  (none: every
+#                            lifecycle diff, such as develop      PR is diffed)
 #
 # Fail-closed: a repository in the ruleset's scope with no variables runs both
 # jobs with the defaults, and fails if it has no realm or .strspc/config.yaml.
@@ -41,9 +44,18 @@ name: strspc required
 # file. A ruleset pinned to a SHA under test still calls @v1; the e2e harness
 # (e2e/strspc-gate) rewrites both pins to the SHA.
 #
-# The lifecycle diff is skipped on a same-repository develop → main PR, the
-# org's release promotion, which aggregates steps rulediff would read as skipped
-# states. Every other PR is diffed against its base.
+# The lifecycle diff is skipped only on a same-repository PR from
+# STRSPC_RELEASE_BRANCH into main: the org's release promotion, which aggregates
+# steps rulediff would read as skipped states. Every other PR is diffed against
+# its base. The skip is opt-in because a branch name proves nothing by itself:
+# in a repository with no develop, a writer could create one and skip the diff.
+# Set the variable only where that branch is in the ruleset's scope, so it only
+# changes through PRs that were themselves diffed.
+#
+# .strspc/config.yaml is read from the PR's base, not its head, so the PR can't
+# point strspc check at empty rule sources or drop its dependencies. A PR that
+# changes the config is checked against the base's config; the change applies
+# from the next PR. A base with no config fails the check job.
 #
 # Secrets come from the gated repository. A fork PR gets none, so its
 # strspc check runs static-only (no evaluator key).
@@ -77,10 +89,11 @@ jobs:
           REFS: ${{ vars.STRSPC_REFS == 'true' }}
           LINT: ${{ vars.STRSPC_LINT != 'false' }}
           CHECK: ${{ vars.STRSPC_CHECK != 'false' }}
+          RELEASE_BRANCH: ${{ vars.STRSPC_RELEASE_BRANCH }}
           HAS_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
           WORKFLOW_REF: ${{ github.workflow_ref }}
         run: |
-          echo "strspc-gate repo=$REPO pr=$PR path=$RULES_PATH cli=$CLI core=$CORE refs=$REFS lint=$LINT check=$CHECK has_key=$HAS_KEY workflow=$WORKFLOW_REF"
+          echo "strspc-gate repo=$REPO pr=$PR path=$RULES_PATH cli=$CLI core=$CORE refs=$REFS lint=$LINT check=$CHECK release_branch=${RELEASE_BRANCH:-none} has_key=$HAS_KEY workflow=$WORKFLOW_REF"
 
   rules:
     needs: config
@@ -99,8 +112,9 @@ jobs:
       refs-exclude: ${{ vars.STRSPC_REFS_EXCLUDE || '' }}
       diff: >-
         ${{ !(
-          github.base_ref == 'main'
-          && github.head_ref == 'develop'
+          vars.STRSPC_RELEASE_BRANCH != ''
+          && github.base_ref == 'main'
+          && github.head_ref == vars.STRSPC_RELEASE_BRANCH
           && github.event.pull_request.head.repo.full_name == github.repository
         ) }}
     secrets:
@@ -115,6 +129,7 @@ jobs:
       pull-requests: read
     with:
       cli-version: ${{ vars.STRSPC_CLI_VERSION || 'latest' }}
+      config-from-base: true
     secrets:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       STRSPC_GITHUB_TOKEN: ${{ secrets.STRSPC_GITHUB_TOKEN }}

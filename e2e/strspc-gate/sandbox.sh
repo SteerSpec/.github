@@ -138,14 +138,17 @@ sync() { # sha
 reset() {
   require_tools
   local pr ref
+  # Without --delete-branch: a release-diff PR has develop as its head. The e2e/
+  # branches are deleted below, and develop is put back on main.
   for pr in $(gh pr list -R "$REPO" --state open --json number --jq '.[].number'); do
-    gh pr close "$pr" -R "$REPO" --delete-branch >/dev/null || true
+    gh pr close "$pr" -R "$REPO" >/dev/null || true
   done
   for ref in $(gh api "repos/$REPO/git/matching-refs/heads/e2e/" --jq '.[].ref'); do
     gh api -X DELETE "repos/$REPO/git/$ref" >/dev/null || true
   done
   apply_profile '{}'
   gh secret delete ANTHROPIC_API_KEY -R "$REPO" >/dev/null 2>&1 || true
+  ensure_branch "$REPO" develop main
   gh api -X PATCH "repos/$REPO/git/refs/heads/develop" -f sha="$(head_oid "$REPO" main)" -F force=true >/dev/null
   ok "reset $REPO"
 }

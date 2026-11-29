@@ -46,7 +46,8 @@
           "cli=latest ",
           "lint=true ",
           "check=true ",
-          "has_key=false "
+          "has_key=false ",
+          "release_branch=none "
         ],
         "steps": [
           {
@@ -153,8 +154,10 @@
     },
     {
       "name": "release-diff",
-      "description": "A same-repo develop -> main PR skips only the lifecycle diff.",
-      "profile": {},
+      "description": "With STRSPC_RELEASE_BRANCH=develop, a same-repo develop -> main PR skips only the lifecycle diff.",
+      "profile": {
+        "STRSPC_RELEASE_BRANCH": "develop"
+      },
       "head": "develop",
       "changes": [
         "touch"
@@ -169,6 +172,34 @@
             "job": "rules / lint",
             "step": "Diff rules (pull_request)",
             "conclusion": "skipped"
+          }
+        ],
+        "line": [
+          "release_branch=develop "
+        ]
+      }
+    },
+    {
+      "name": "release-unset",
+      "description": "Without STRSPC_RELEASE_BRANCH, a develop -> main PR is diffed like any other: the branch name alone skips nothing.",
+      "profile": {},
+      "head": "develop",
+      "changes": [
+        "touch"
+      ],
+      "expect": {
+        "run": "success",
+        "jobs": {
+          "rules": "success"
+        },
+        "line": [
+          "release_branch=none "
+        ],
+        "steps": [
+          {
+            "job": "rules / lint",
+            "step": "Diff rules (pull_request)",
+            "conclusion": "success"
           }
         ]
       }

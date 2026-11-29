@@ -24,8 +24,8 @@ name: strspc lint
 # the repository's .strspc/config.yaml, and needs strspc 1.30.0 or later. It is
 # off by default because a repository may have no config. `refs-allow-state`
 # lists the rule states a citation may name; Draft is allowed by default,
-# because citing a rule still being written isn't wrong. An empty value allows
-# none. `refs-exclude` lists the globs the check skips, such as test fixtures
+# because citing a rule still being written isn't wrong. An empty value, or
+# 'none' (for a repository variable, which can't be empty), allows none. `refs-exclude` lists the globs the check skips, such as test fixtures
 # that cite rules of no real Realm.
 #
 # Trusted mode: a caller in the repository itself runs on `pull_request` from
@@ -133,6 +133,7 @@ jobs:
         run: |
           set -- --format github
           [ "$STRICT" = "true" ] && set -- "$@" --strict
+          [ "$ALLOW_STATE" = "none" ] && ALLOW_STATE=""
           [ -n "$ALLOW_STATE" ] && set -- "$@" --allow-state "$ALLOW_STATE"
           [ -n "$EXCLUDE" ] && set -- "$@" --exclude "$EXCLUDE"
           strspc refs "$@"

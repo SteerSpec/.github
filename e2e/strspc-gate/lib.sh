@@ -44,7 +44,12 @@ RULESET_NAME="strspc-gate-e2e"
 # every other one is deleted, so no value leaks from the previous scenario.
 # shellcheck disable=SC2034
 GATE_VARS=(STRSPC_RULES_PATH STRSPC_CORE STRSPC_REFS STRSPC_REFS_ALLOW_STATE
-  STRSPC_REFS_EXCLUDE STRSPC_CLI_VERSION STRSPC_LINT STRSPC_CHECK)
+  STRSPC_REFS_EXCLUDE STRSPC_CLI_VERSION STRSPC_LINT STRSPC_CHECK
+  STRSPC_RELEASE_BRANCH)
+# What GitHub says when a ruleset blocks a merge. A merge that fails with any
+# other message didn't test the gate.
+# shellcheck disable=SC2034
+MERGE_REFUSED_RE='base branch policy prohibits the merge|repository rule violations|required workflow|required status check'
 
 log()  { printf '\033[1;34m[e2e]\033[0m %s\n' "$*"; }
 ok()   { printf '\033[1;32m[ok]\033[0m  %s\n' "$*"; }

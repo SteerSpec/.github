@@ -29,8 +29,11 @@ name: strspc check
 # head instead would hand ANTHROPIC_API_KEY and STRSPC_GITHUB_TOKEN to a fork
 # PR's input.
 #
-# Even then .strspc/config.yaml comes from the PR, since the PR's change is
-# what is checked, and the config is untrusted input. It can:
+# By default .strspc/config.yaml comes from the PR, and the config is untrusted
+# input: a PR could point it at empty rule sources and pass. strspc-required.yml
+# passes `config-from-base: true`, which reads the config from the PR's base
+# instead; the realm and the code under check still come from the PR. A config
+# read from the head can:
 #   - pick github:// rule sources. The token goes only to the GitHub API, and
 #     only for SteerSpec, the repository owner and STRSPC_TOKEN_OWNERS; any
 #     other URL scheme is refused.
@@ -66,6 +69,14 @@ on:
         default: github
       static-only:
         description: Skip AI evaluation even when a key is available.
+        type: boolean
+        required: false
+        default: false
+      config-from-base:
+        description: >
+          On a pull_request, read .strspc/config.yaml from the PR's base
+          commit instead of its head, so the PR can't choose its own rule
+          sources. A base with no config fails the job.
         type: boolean
         required: false
         default: false
@@ -111,6 +122,22 @@ jobs:
       - uses: SteerSpec/strspc-CLI/.github/actions/setup-strspc@1ce43e4484d9451083c0774a9926178889d684f2  # main, 2026-10-20 (#92)
         with:
           version: ${{ inputs.cli-version }}
+
+      - name: Use the base branch's config
+        if: inputs.config-from-base && github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          if ! git checkout "$BASE_SHA" -- .strspc/config.yaml 2>/dev/null; then
+            echo "::error::the base ($BASE_SHA) has no .strspc/config.yaml; an admin merges the first config with bypass, or sets STRSPC_CHECK=false until it lands"
+            exit 1
+          fi
+          if git diff --quiet HEAD -- .strspc/config.yaml; then
+            echo "config: base and head agree"
+          else
+            echo "::warning::this PR changes .strspc/config.yaml; it is checked against the base's config, and the change applies from the next PR"
+          fi
 
       - name: Restore evaluation cache
         # Opt-in (see the `cache` input): cache.db holds the evaluator's

@@ -33,23 +33,56 @@ SHA=$(gh variable get STRSPC_GATE_E2E_SHA -R "$REPO" 2>/dev/null) || fail "$REPO
 CLI_LATEST=$(gh release view -R SteerSpec/strspc-CLI --json tagName --jq '.tagName | ltrimstr("v")')
 FIXTURE="$E2E_DIR/fixtures"
 
+# Every name asked for must be a scenario, or a typo would run nothing and pass.
+if ((${#SELECTED[@]})); then
+  KNOWN=$(jq -r '.scenarios[].name' "$MANIFEST")
+  for name in "${SELECTED[@]}"; do
+    grep -qxF -- "$name" <<<"$KNOWN" || fail "unknown scenario $name"
+  done
+fi
+
+# The tampering scenarios rewrite or delete these files. They must be the
+# sandbox's only strspc callers, or the real ones would keep running and the
+# scenarios would pass without testing tampering.
+CALLERS=(.github/workflows/strspc-lint.yml .github/workflows/strspc-check.yml)
+check_callers() {
+  local paths f body found=""
+  paths=$(tree_paths "$REPO" main) || fail "cannot list $REPO's files"
+  while IFS= read -r f; do
+    [[ -n "$f" ]] || continue
+    # Not piped into grep -q: under pipefail its early exit would fail the pipe.
+    body=$(gh api "repos/$REPO/contents/$f" --jq .content | base64 -d) || fail "cannot read $f"
+    if grep -Eq 'uses: *SteerSpec/\.github/\.github/workflows/strspc-(lint|check)\.yml@' <<<"$body"; then
+      found+="$f"$'\n'
+    fi
+  done < <(grep -E '^\.github/workflows/[^/]+\.ya?ml$' <<<"$paths")
+  [[ "$(sort <<<"${found%$'\n'}")" == "$(printf '%s\n' "${CALLERS[@]}" | sort)" ]] \
+    || fail "$REPO's strspc callers are '${found//$'\n'/ }', expected '${CALLERS[*]}': update CALLERS to what strspc ci init writes"
+}
+check_callers
+
 # --- changes --------------------------------------------------------------------
 
 # Write one named change into <dir>, files to add, and print paths to delete.
+# scenario() runs under `||`, where set -e is off, so every step that can fail
+# returns non-zero explicitly; `fail` here would end the whole run.
 change() { # name dir scenario
-  local name="$1" dir="$2" wf=".github/workflows"
-  mkdir -p "$dir/$wf"
+  local name="$1" dir="$2" wf=".github/workflows" readme
+  mkdir -p "$dir/$wf" || return 1
   case "$name" in
     touch)
-      { gh api "repos/$REPO/contents/README.md" --jq .content | base64 -d
-        printf '\n<!-- e2e %s %s -->\n' "$3" "$(date -u +%FT%TZ)"; } >"$dir/README.md" ;;
+      readme=$(gh api "repos/$REPO/contents/README.md" --jq .content) || return 1
+      { base64 -d <<<"$readme" && printf '\n<!-- e2e %s %s -->\n' "$3" "$(date -u +%FT%TZ)"; } \
+        >"$dir/README.md" || return 1 ;;
     bad-rule)
       # The body changes but the rule_set hash does not: RL011.
-      mkdir -p "$dir/rules"
+      mkdir -p "$dir/rules" || return 1
       sed 's/MUST run from a pinned workflow/MUST run from anywhere/' \
-        "$FIXTURE/rules/GATE.json" >"$dir/rules/GATE.json" ;;
+        "$FIXTURE/rules/GATE.json" >"$dir/rules/GATE.json" || return 1
+      ! cmp -s "$FIXTURE/rules/GATE.json" "$dir/rules/GATE.json" \
+        || { warn "bad-rule: the fixture no longer has the text it edits"; return 1; } ;;
     delete-caller)
-      echo "$wf/strspc-lint.yml"; echo "$wf/strspc-check.yml" ;;
+      printf '%s\n' "${CALLERS[@]}" ;;
     noop-caller)
       local f job
       for f in lint:rules check:check; do
@@ -68,7 +101,7 @@ change() { # name dir scenario
         printf 'name: stub %s\non: workflow_call\njobs:\n  %s:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ok\n' \
           "$kind" "$kind" >"$dir/$wf/stub-$kind.yml"
       done ;;
-    *) fail "unknown change $name" ;;
+    *) warn "unknown change $name"; return 1 ;;
   esac
 }
 
@@ -133,10 +166,15 @@ scenario() { # json
   fi
 
   dir=$(mktemp -d)
-  local deletes=() c
+  local deletes=() c out
+  out=$(mktemp)
   while IFS= read -r c; do
-    mapfile -t -O "${#deletes[@]}" deletes < <(change "$c" "$dir" "$name")
+    if ! change "$c" "$dir" "$name" >"$out"; then
+      rm -rf "$dir" "$out"; warn "$name: change $c failed"; return 1
+    fi
+    mapfile -t -O "${#deletes[@]}" deletes <"$out"
   done < <(jq -r '.changes[]' <<<"$s")
+  rm -f "$out"
   # Called under `||`, so set -e is off in here: check each step that the rest
   # depends on, or a failed commit would read as "the gate never ran".
   oid=$(commit_tree "$REPO" "$branch" "e2e: $name" "$dir" "${deletes[@]}") || oid=""
@@ -154,15 +192,20 @@ scenario() { # json
   fi
 
   if jq -e '.refuse_merge' <<<"$s" >/dev/null && [[ -n "${E2E_BOT_TOKEN:-}" ]]; then
-    if GH_TOKEN="$E2E_BOT_TOKEN" command gh pr merge "$pr" -R "$REPO" --squash >/dev/null 2>&1; then
+    # Only GitHub's rule refusal counts. Any other failure (bad token, no write
+    # access, merge method) never reached the gate, so it can't prove it held.
+    local merge_out
+    if merge_out=$(GH_TOKEN="$E2E_BOT_TOKEN" command gh pr merge "$pr" -R "$REPO" --squash 2>&1); then
       merge="MERGED"; problems+=$'\n'"a user without bypass merged it"
-    else
+    elif grep -Eqi "$MERGE_REFUSED_RE" <<<"$merge_out"; then
       merge="refused"
+    else
+      merge="error"; problems+=$'\n'"bot merge failed for a reason other than the ruleset: $(tr '\n' ' ' <<<"$merge_out")"
     fi
   fi
   if $COPILOT && jq -e '.copilot' <<<"$s" >/dev/null; then
     copilot=$(copilot_verdict "$pr" "$name")
-    [[ "$copilot" == flagged ]] || warn "$name: Copilot $copilot the workflow change"
+    [[ "$copilot" == flagged* ]] || warn "$name: Copilot $copilot the workflow change"
   fi
 
   gh pr close "$pr" -R "$REPO" >/dev/null 2>&1 || true
