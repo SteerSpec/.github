@@ -208,13 +208,17 @@ jobs:
               fi
             done
           }
-          # Queue a realm's local dependencies, paths relative to the realm.
+          # A realm's local dependencies, sorted: paths relative to the realm.
+          local_deps() { # realm.json content
+            jq -r '(.dependencies // .realm.dependencies // [])[] | .source // empty' <<<"$1" \
+              | grep -v '://' | sort -u || true
+          }
           enqueue_deps() { # realm.json content, source as written
             local dep
             while IFS= read -r dep; do
-              [[ -n "$dep" && "$dep" != *://* ]] || continue
+              [[ -n "$dep" ]] || continue
               if [[ "$dep" == /* ]]; then queue+=$'\n'"$dep"; else queue+=$'\n'"$2/$dep"; fi
-            done < <(jq -r '(.dependencies // .realm.dependencies // [])[] | .source // empty' <<<"$1")
+            done < <(local_deps "$1")
           }
           realm_rel=""
           [[ -z "$TRUSTED_REALM" ]] || realm_rel=$(realpath -m -s --relative-to="$top" -- "$TRUSTED_REALM")
@@ -254,12 +258,18 @@ jobs:
                 exit 1
               fi
               echo "rule source $src: the realm, the PR's copy (linted and diffed by the same gate)"
-              # strspc reads the PR's realm.json, so its local dependencies are
-              # restored from the base too; one the base lacks is removed, and
-              # strspc then fails to resolve it. The base's own are added in
-              # case the PR dropped one.
-              [[ ! -f "$top/$rel/realm.json" ]] || enqueue_deps "$(cat "$top/$rel/realm.json")" "$src"
-              enqueue_deps "$(git show "$BASE_SHA:$rel/realm.json" 2>/dev/null || echo '{}')" "$src"
+              # strspc reads the PR's realm.json, but only the base's local
+              # dependencies are restored: a path from the PR never picks what
+              # is deleted. A local dependency the base lacks fails the job.
+              base_realm=$(git show "$BASE_SHA:$rel/realm.json" 2>/dev/null || echo '{}')
+              if [[ -f "$top/$rel/realm.json" ]]; then
+                added=$(comm -13 <(local_deps "$base_realm") <(local_deps "$(cat "$top/$rel/realm.json")"))
+                if [[ -n "$added" ]]; then
+                  echo "::error::this PR adds local realm dependencies the base lacks (${added//$'\n'/, }); add them in a PR of their own, merged with bypass"
+                  exit 1
+                fi
+              fi
+              enqueue_deps "$base_realm" "$src"
               continue
             fi
             rm -rf -- "${top:?}/${rel:?}"

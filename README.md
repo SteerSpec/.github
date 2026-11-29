@@ -85,7 +85,7 @@ at `STRSPC_RULES_PATH` stays the PR's copy, because the same gate lints it and d
 rule the PR adds is checked, and can be cited, in that PR. With `STRSPC_LINT=false` nothing vouches
 for the realm, so it is read from the base too. A change to the config or to the other sources applies
 from the next PR. A repository's first config needs a merge with bypass, or `STRSPC_CHECK=false`
-until it lands. Rule sources can't contain symlinks.
+until it lands, and so does a new local realm dependency. Rule sources can't contain symlinks.
 
 ## Contributing
 
