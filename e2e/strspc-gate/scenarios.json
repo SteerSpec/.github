@@ -205,6 +205,51 @@
       }
     },
     {
+      "name": "refs-only",
+      "description": "STRSPC_REFS on with STRSPC_CHECK off: the check job still runs, for the citation check only, after the base config is restored.",
+      "profile": {
+        "STRSPC_REFS": "true",
+        "STRSPC_CHECK": "false"
+      },
+      "changes": [
+        "touch"
+      ],
+      "expect": {
+        "run": "success",
+        "jobs": {
+          "config": "success",
+          "rules": "success",
+          "check": "success"
+        },
+        "line": [
+          "refs=true ",
+          "check=false "
+        ],
+        "steps": [
+          {
+            "job": "check / check",
+            "step": "Use the base branch's config and local rule sources",
+            "conclusion": "success"
+          },
+          {
+            "job": "check / check",
+            "step": "Check rule citations",
+            "conclusion": "success"
+          },
+          {
+            "job": "check / check",
+            "step": "Check rules (static only)",
+            "conclusion": "skipped"
+          },
+          {
+            "job": "rules / lint",
+            "step": "Check rule citations",
+            "conclusion": "skipped"
+          }
+        ]
+      }
+    },
+    {
       "name": "opt-out",
       "description": "Both jobs set to 'false' by an admin: the gate passes a bad rule. Documents that an explicit opt-out ungates the repo.",
       "profile": {
