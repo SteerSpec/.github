@@ -140,17 +140,18 @@ jobs:
           fi
           git diff --quiet HEAD -- .strspc/config.yaml \
             || echo "::warning::this PR changes .strspc/config.yaml; it is checked against the base's config, and the change applies from the next PR"
+          # Local sources, as strspc resolves them: relative to this directory.
+          # Only github:// is fetched; strspc ignores other schemes.
           top=$(git rev-parse --show-toplevel)
-          sources=$(yq -r '.rules[]? | .source | select(. != null)' .strspc/config.yaml)
-          while IFS= read -r src; do
-            [[ -n "$src" ]] || continue
-            if [[ "$src" == file://* ]]; then
-              src="${src#file://}"
-            elif [[ "$src" == *://* ]]; then
-              continue   # github:// and the like: fetched, not read from the tree
-            fi
-            rel=$(realpath -m --relative-to="$top" -- "$src")
-            if [[ "$rel" == .. || "$rel" == ../* ]]; then
+          queue=$(yq -r '.rules[]? | .source | select(. != null)' .strspc/config.yaml)
+          done_list=""
+          while [[ -n "$queue" ]]; do
+            src=${queue%%$'\n'*}
+            [[ "$queue" == *$'\n'* ]] && queue=${queue#*$'\n'} || queue=""
+            [[ -n "$src" && "$src" != *://* ]] || continue
+            # Lexical, never through a symlink the PR may have planted.
+            rel=$(realpath -m -s --relative-to="$top" -- "$src")
+            if [[ "$src" == /* || "$rel" == .. || "$rel" == ../* ]]; then
               echo "rule source $src is outside the checkout; the PR can't change it"
               continue
             fi
@@ -158,14 +159,33 @@ jobs:
               echo "::error::rule source $src is the whole repository, so it can't be read from the base"
               exit 1
             fi
+            [[ $'\n'"$done_list" != *$'\n'"$rel"$'\n'* ]] || continue
+            done_list+="$rel"$'\n'
+            # A symlink on the way would make rm and checkout act elsewhere.
+            part=""
+            IFS=/ read -ra comps <<<"$rel"
+            for c in "${comps[@]}"; do
+              part=${part:+$part/}$c
+              if [[ -L "$top/$part" ]]; then
+                echo "::error::rule source $src goes through the symlink $part; it can't be read from the base"
+                exit 1
+              fi
+            done
             rm -rf -- "${top:?}/${rel:?}"
-            if git cat-file -e "$BASE_SHA:$rel" 2>/dev/null; then
-              git -C "$top" checkout "$BASE_SHA" -- "$rel"
-              echo "rule source $src: read from the base"
-            else
+            if ! git cat-file -e "$BASE_SHA:$rel" 2>/dev/null; then
               echo "::warning::rule source $src is not on the base; it is left out"
+              continue
             fi
-          done <<<"$sources"
+            git -C "$top" checkout "$BASE_SHA" -- "$rel"
+            echo "rule source $src: read from the base"
+            # A realm's local dependencies are paths relative to it: queue them.
+            if [[ -f "$top/$rel/realm.json" ]]; then
+              while IFS= read -r dep; do
+                [[ -n "$dep" && "$dep" != *://* ]] || continue
+                if [[ "$dep" == /* ]]; then queue+=$'\n'"$dep"; else queue+=$'\n'"$src/$dep"; fi
+              done < <(jq -r '(.dependencies // .realm.dependencies // [])[] | .source // empty' "$top/$rel/realm.json")
+            fi
+          done
 
       - name: Restore evaluation cache
         # Opt-in (see the `cache` input): cache.db holds the evaluator's
