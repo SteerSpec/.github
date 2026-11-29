@@ -32,8 +32,13 @@ name: strspc check
 # By default .strspc/config.yaml comes from the PR, and the config is untrusted
 # input: a PR could point it at empty rule sources and pass. strspc-required.yml
 # passes `config-from-base: true`, which reads the config, and every local
-# rule source it names, from the PR's base instead: the PR's code is judged by
-# rules already merged, and rules the PR adds or edits apply from the next PR.
+# rule source it names, from the PR's base instead. The one exception is
+# `trusted-realm`, the repository's own realm, which stays the PR's copy: the
+# same gate lints it and diffs its lifecycle, so a rule the PR adds is checked,
+# and can be cited, in that PR. Other local sources and every local realm
+# dependency come from the base, and a change to them applies from the next PR.
+# `refs: true` runs the citation check (`strspc refs`) after that restore, so
+# it resolves citations against the same rules.
 # A config read from the head can:
 #   - pick github:// rule sources. The token goes only to the GitHub API, and
 #     only for SteerSpec, the repository owner and STRSPC_TOKEN_OWNERS; any
@@ -73,6 +78,38 @@ on:
         type: boolean
         required: false
         default: false
+      check:
+        description: Run strspc check. False with `refs` runs the citation check only.
+        type: boolean
+        required: false
+        default: true
+      refs:
+        description: >
+          Also validate the rule ids Markdown files cite (`strspc refs`,
+          strspc 1.30.0 or later), against the same rules as the check.
+        type: boolean
+        required: false
+        default: false
+      refs-allow-state:
+        description: >
+          Rule states a citation may name. Empty, or 'none', allows none.
+        type: string
+        required: false
+        default: D
+      refs-exclude:
+        description: Globs the citation check skips.
+        type: string
+        required: false
+        default: ""
+      trusted-realm:
+        description: >
+          With config-from-base, the realm directory kept as the PR's copy
+          because the caller lints and diffs it in the same gate. Its local
+          dependencies still come from the base's realm.json. Empty restores
+          every local source from the base.
+        type: string
+        required: false
+        default: ""
       config-from-base:
         description: >
           On a pull_request, read .strspc/config.yaml and every local rule
@@ -132,6 +169,7 @@ jobs:
         if: inputs.config-from-base && github.event_name == 'pull_request'
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          TRUSTED_REALM: ${{ inputs.trusted-realm }}
         run: |
           set -euo pipefail
           if ! git checkout "$BASE_SHA" -- .strspc/config.yaml 2>/dev/null; then
@@ -160,6 +198,16 @@ jobs:
               fi
             done
           }
+          # Queue a realm's local dependencies, paths relative to the realm.
+          enqueue_deps() { # realm.json content, source as written
+            local dep
+            while IFS= read -r dep; do
+              [[ -n "$dep" && "$dep" != *://* ]] || continue
+              if [[ "$dep" == /* ]]; then queue+=$'\n'"$dep"; else queue+=$'\n'"$2/$dep"; fi
+            done < <(jq -r '(.dependencies // .realm.dependencies // [])[] | .source // empty' <<<"$1")
+          }
+          realm_rel=""
+          [[ -z "$TRUSTED_REALM" ]] || realm_rel=$(realpath -m -s --relative-to="$top" -- "$TRUSTED_REALM")
           queue=$(yq -r '.rules[]? | .source | select(. != null)' .strspc/config.yaml)
           done_list=""
           while [[ -n "$queue" ]]; do
@@ -190,6 +238,16 @@ jobs:
             # `..` included: a symlink the PR planted at foo would send
             # foo/../rules elsewhere even though it normalises to rules.
             no_symlinks "$src" "PR"
+            if [[ -n "$realm_rel" && "$rel" == "$realm_rel" ]]; then
+              if [[ -n "$(find "$top/$rel" -type l -print -quit 2>/dev/null)" ]]; then
+                echo "::error::the realm $src holds a symlink; rule sources can't contain symlinks"
+                exit 1
+              fi
+              echo "rule source $src: the realm, the PR's copy (linted and diffed by the same gate)"
+              # Its dependencies as the base declares them, not as the PR does.
+              enqueue_deps "$(git show "$BASE_SHA:$rel/realm.json" 2>/dev/null || echo '{}')" "$src"
+              continue
+            fi
             rm -rf -- "${top:?}/${rel:?}"
             if ! git cat-file -e "$BASE_SHA:$rel" 2>/dev/null; then
               echo "::warning::rule source $src is not on the base; it is left out"
@@ -203,13 +261,7 @@ jobs:
               exit 1
             fi
             echo "rule source $src: read from the base"
-            # A realm's local dependencies are paths relative to it: queue them.
-            if [[ -f "$top/$rel/realm.json" ]]; then
-              while IFS= read -r dep; do
-                [[ -n "$dep" && "$dep" != *://* ]] || continue
-                if [[ "$dep" == /* ]]; then queue+=$'\n'"$dep"; else queue+=$'\n'"$src/$dep"; fi
-              done < <(jq -r '(.dependencies // .realm.dependencies // [])[] | .source // empty' "$top/$rel/realm.json")
-            fi
+            [[ ! -f "$top/$rel/realm.json" ]] || enqueue_deps "$(cat "$top/$rel/realm.json")" "$src"
           done
 
       - name: Restore evaluation cache
@@ -263,7 +315,7 @@ jobs:
           printf 'mode=%s\nref=%s\n' "$mode" "$ref" >> "$GITHUB_OUTPUT"
 
       - name: Check code changes (Claude)
-        if: steps.key.outputs.has_key == 'true'
+        if: inputs.check && steps.key.outputs.has_key == 'true'
         run: strspc check "--$MODE" "$REF" --format "$FORMAT"
         env:
           MODE: ${{ steps.target.outputs.mode }}
@@ -275,7 +327,7 @@ jobs:
           STRSPC_TOKEN_OWNERS: ${{ vars.STRSPC_TOKEN_OWNERS }}
 
       - name: Check rules (static only)
-        if: steps.key.outputs.has_key != 'true'
+        if: inputs.check && steps.key.outputs.has_key != 'true'
         run: strspc check "--$MODE" "$REF" --static-only --format "$FORMAT"
         env:
           MODE: ${{ steps.target.outputs.mode }}
@@ -283,4 +335,18 @@ jobs:
           FORMAT: ${{ inputs.format }}
           GITHUB_TOKEN: ${{ secrets.STRSPC_GITHUB_TOKEN || github.token }}
           GH_TOKEN: ${{ github.token }}
+          STRSPC_TOKEN_OWNERS: ${{ vars.STRSPC_TOKEN_OWNERS }}
+
+      - name: Check rule citations
+        if: inputs.refs
+        run: |
+          set -- --format github --strict
+          [ "$ALLOW_STATE" = "none" ] && ALLOW_STATE=""
+          [ -n "$ALLOW_STATE" ] && set -- "$@" --allow-state "$ALLOW_STATE"
+          [ -n "$EXCLUDE" ] && set -- "$@" --exclude "$EXCLUDE"
+          strspc refs "$@"
+        env:
+          ALLOW_STATE: ${{ inputs.refs-allow-state }}
+          EXCLUDE: ${{ inputs.refs-exclude }}
+          GITHUB_TOKEN: ${{ secrets.STRSPC_GITHUB_TOKEN || github.token }}
           STRSPC_TOKEN_OWNERS: ${{ vars.STRSPC_TOKEN_OWNERS }}

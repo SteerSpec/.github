@@ -37,12 +37,13 @@ name: strspc required
 # Fail-closed: a repository in the ruleset's scope with no variables runs both
 # jobs with the defaults, and fails if it has no realm or .strspc/config.yaml.
 # Opting a job out takes an explicit 'false'. GitHub counts a skipped job as
-# passed, so a repository that sets both to 'false' is not gated at all.
+# passed, so a repository that sets both to 'false' (and leaves STRSPC_REFS
+# unset) is not gated at all.
 #
 # The called workflows are pinned to @v1, like the ref the ruleset should pin:
 # only the steerspec-sync App can move v1, so they carry the same trust as this
 # file. A ruleset pinned to a SHA under test still calls @v1, which may lack
-# inputs this file passes (config-from-base) until v1 moves; the e2e harness
+# inputs this file passes (config-from-base, trusted-realm) until v1 moves; the e2e harness
 # (e2e/strspc-gate) rewrites both pins to the SHA.
 #
 # The lifecycle diff is skipped only on a same-repository PR from
@@ -53,11 +54,17 @@ name: strspc required
 # Set the variable only where that branch is in the ruleset's scope, so it only
 # changes through PRs that were themselves diffed.
 #
-# .strspc/config.yaml and the local rule sources it names are read from the
-# PR's base, not its head, so the PR can't point strspc check at empty rule
-# sources, drop its dependencies or clear fail_on. The PR's code is checked
-# against rules already merged: a change to the config or to those rules
-# applies from the next PR. A base with no config fails the check job.
+# The check job reads .strspc/config.yaml, and the local rule sources and
+# local realm dependencies it names, from the PR's base, so the PR can't point
+# strspc check or the citation check at empty rule sources, drop dependencies
+# or clear fail_on. The realm (STRSPC_RULES_PATH) stays the PR's copy, since
+# the rules job lints and diffs it: a rule the PR adds is checked, and can be
+# cited, in that PR. With STRSPC_LINT='false' nothing vouches for the realm,
+# so it comes from the base too. A change to the config or to the other
+# sources applies from the next PR. A base with no config fails the check job.
+#
+# STRSPC_REFS runs the citation check in the check job, not the rules job, for
+# that reason; the check job then runs even with STRSPC_CHECK='false'.
 #
 # Secrets come from the gated repository. A fork PR gets none, so its
 # strspc check runs static-only (no evaluator key).
@@ -109,9 +116,8 @@ jobs:
       cli-version: ${{ vars.STRSPC_CLI_VERSION || 'latest' }}
       strict: true
       core: ${{ vars.STRSPC_CORE == 'true' }}
-      refs: ${{ vars.STRSPC_REFS == 'true' }}
-      refs-allow-state: ${{ vars.STRSPC_REFS_ALLOW_STATE || 'D' }}
-      refs-exclude: ${{ vars.STRSPC_REFS_EXCLUDE || '' }}
+      # Citations are checked in the check job, against the base's config.
+      refs: false
       diff: >-
         ${{ !(
           vars.STRSPC_RELEASE_BRANCH != ''
@@ -124,7 +130,9 @@ jobs:
 
   check:
     needs: config
-    if: github.repository != 'SteerSpec/.github' && vars.STRSPC_CHECK != 'false'
+    if: >-
+      github.repository != 'SteerSpec/.github'
+      && (vars.STRSPC_CHECK != 'false' || vars.STRSPC_REFS == 'true')
     uses: SteerSpec/.github/.github/workflows/strspc-check.yml@v1
     permissions:
       contents: read
@@ -132,6 +140,13 @@ jobs:
     with:
       cli-version: ${{ vars.STRSPC_CLI_VERSION || 'latest' }}
       config-from-base: true
+      check: ${{ vars.STRSPC_CHECK != 'false' }}
+      refs: ${{ vars.STRSPC_REFS == 'true' }}
+      refs-allow-state: ${{ vars.STRSPC_REFS_ALLOW_STATE || 'D' }}
+      refs-exclude: ${{ vars.STRSPC_REFS_EXCLUDE || '' }}
+      # The realm is linted and diffed by the rules job, so the check can use
+      # the PR's copy. With the lint opted out, nothing vouches for it.
+      trusted-realm: ${{ vars.STRSPC_LINT != 'false' && (vars.STRSPC_RULES_PATH || 'rules/') || '' }}
     secrets:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       STRSPC_GITHUB_TOKEN: ${{ secrets.STRSPC_GITHUB_TOKEN }}

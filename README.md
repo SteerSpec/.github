@@ -68,7 +68,7 @@ Each gated repository configures the gate with repository variables, which only 
 | `STRSPC_RELEASE_BRANCH` | none | Branch whose PRs into `main` skip the lifecycle diff |
 
 The gate is fail-closed: a repository with no variables runs both jobs with the defaults. Setting both
-`STRSPC_LINT` and `STRSPC_CHECK` to `false` ungates the repository.
+`STRSPC_LINT` and `STRSPC_CHECK` to `false`, with `STRSPC_REFS` unset, ungates the repository.
 
 **`STRSPC_RELEASE_BRANCH`.** The lifecycle diff (`strspc diff`) rejects skipped lifecycle steps. A
 promotion PR such as `develop → main` aggregates steps that were each diffed on their way into
@@ -78,10 +78,14 @@ repository, into `main`. Unset, every PR is diffed: a branch name proves nothing
 repository without `develop` a writer could create one to skip the diff. Name a branch only if the
 ruleset covers it, so it changes only through PRs that were themselves diffed.
 
-**What `strspc check` reads.** The gate reads `.strspc/config.yaml`, and every local rule source and
-local realm dependency it names, from the PR's base, so the PR's code is judged by rules already
-merged. A change to the config or to those rules applies from the next PR. A repository's first config
-needs a merge with bypass, or `STRSPC_CHECK=false` until it lands.
+**What `strspc check` and the citation check read.** Both run in the gate's check job, which reads
+`.strspc/config.yaml`, and every local rule source and local realm dependency it names, from the PR's
+base. A PR therefore can't point them at empty rules, drop dependencies or clear `fail_on`. The realm
+at `STRSPC_RULES_PATH` stays the PR's copy, because the same gate lints it and diffs its lifecycle: a
+rule the PR adds is checked, and can be cited, in that PR. With `STRSPC_LINT=false` nothing vouches
+for the realm, so it is read from the base too. A change to the config or to the other sources applies
+from the next PR. A repository's first config needs a merge with bypass, or `STRSPC_CHECK=false`
+until it lands. Rule sources can't contain symlinks.
 
 ## Contributing
 
