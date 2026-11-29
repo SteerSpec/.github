@@ -19,6 +19,36 @@ name: strspc check
 #
 # Exit codes: 1 (violations), 2 (configuration or source resolution) and
 # 3 (evaluator unavailable) all fail the job.
+#
+# Trusted mode: a caller in the repository itself runs on `pull_request` from
+# the PR's head, so the PR it checks can rewrite or delete it. It catches honest
+# mistakes but is not a gate. For a gate a required check or an approval bot can
+# trust, require strspc-required.yml through an organization ruleset `workflows`
+# rule; its header has the setup. `pull_request_target` is not supported: it
+# checks out the base, so it would check the wrong tree, and checking out the
+# head instead would hand ANTHROPIC_API_KEY and STRSPC_GITHUB_TOKEN to a fork
+# PR's input.
+#
+# By default .strspc/config.yaml comes from the PR, and the config is untrusted
+# input: a PR could point it at empty rule sources and pass. strspc-required.yml
+# passes `config-from-base: true`, which reads the config, and every local
+# rule source it names, from the PR's base instead. The one exception is
+# the rule files of `trusted-realm`, the repository's own realm, which stay
+# the PR's copy: the same gate lints them and diffs their lifecycle, so a rule
+# the PR adds is checked, and can be cited, in that PR. Its realm.json
+# manifests, other local sources and every local realm dependency come from
+# the base, and a change to them, a dependency bump included, applies from the
+# next PR.
+# `refs: true` runs the citation check (`strspc refs`) after that restore, so
+# it resolves citations against the same rules.
+# A config read from the head can:
+#   - pick github:// rule sources. The token goes only to the GitHub API, and
+#     only for SteerSpec, the repository owner and STRSPC_TOKEN_OWNERS; any
+#     other URL scheme is refused.
+#   - pick local rule sources by path, including absolute paths on the runner.
+#     What they hold is only read as rules and reaches the evaluator.
+#   - set an evaluator endpoint, accepted only on the provider's own hosts.
+# It cannot make strspc run a command.
 
 on:
   workflow_call:
@@ -47,6 +77,48 @@ on:
         default: github
       static-only:
         description: Skip AI evaluation even when a key is available.
+        type: boolean
+        required: false
+        default: false
+      check:
+        description: Run strspc check. False with `refs` runs the citation check only.
+        type: boolean
+        required: false
+        default: true
+      refs:
+        description: >
+          Also validate the rule ids Markdown files cite (`strspc refs`,
+          strspc 1.30.0 or later), against the same rules as the check.
+        type: boolean
+        required: false
+        default: false
+      refs-allow-state:
+        description: >
+          Rule states a citation may name. Empty, or 'none', allows none.
+        type: string
+        required: false
+        default: D
+      refs-exclude:
+        description: Globs the citation check skips.
+        type: string
+        required: false
+        default: ""
+      trusted-realm:
+        description: >
+          With config-from-base, the realm directory whose rule files stay
+          the PR's copy, because the caller lints and diffs it in the same
+          gate. Its realm.json manifests, sub-realms' included, still come
+          from the base, and so do their local dependencies. Empty restores
+          every local source from the base.
+        type: string
+        required: false
+        default: ""
+      config-from-base:
+        description: >
+          On a pull_request, read .strspc/config.yaml and every local rule
+          source it names from the PR's base commit instead of its head, so
+          the PR can't choose or empty its own rules. A base with no config
+          fails the job. Needs yq, which GitHub's Ubuntu runners include.
         type: boolean
         required: false
         default: false
@@ -92,6 +164,185 @@ jobs:
       - uses: SteerSpec/strspc-CLI/.github/actions/setup-strspc@1ce43e4484d9451083c0774a9926178889d684f2  # main, 2026-10-20 (#92)
         with:
           version: ${{ inputs.cli-version }}
+
+      # The config and every local rule source it names come from the base, so
+      # the PR's code is judged by rules already merged. Without the sources,
+      # a PR could keep the config and empty the directory it points at.
+      - name: Use the base branch's config and local rule sources
+        if: inputs.config-from-base && github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          TRUSTED_REALM: ${{ inputs.trusted-realm }}
+        run: |
+          set -euo pipefail
+          # The bytes parsed below must be the base's, not a file a symlink
+          # (planted by the PR, or restored from the base) points at.
+          if [[ -L .strspc ]]; then
+            echo "::error::.strspc is a symlink in this PR; the config can't be read from the base"
+            exit 1
+          fi
+          if ! git checkout "$BASE_SHA" -- .strspc/config.yaml 2>/dev/null; then
+            echo "::error::the base ($BASE_SHA) has no .strspc/config.yaml; an admin merges the first config with bypass, or sets STRSPC_CHECK=false until it lands"
+            exit 1
+          fi
+          if [[ -L .strspc/config.yaml ]]; then
+            echo "::error::.strspc/config.yaml is a symlink on the base; the config must be a regular file"
+            exit 1
+          fi
+          git diff --quiet HEAD -- .strspc/config.yaml \
+            || echo "::warning::this PR changes .strspc/config.yaml; it is checked against the base's config, and the change applies from the next PR"
+          # Local sources, as strspc resolves them: relative to this directory.
+          # Only github:// is fetched; strspc ignores other schemes.
+          top=$(git rev-parse --show-toplevel)
+          # Fail if any component of <path> inside the checkout is a symlink.
+          # Components outside it (the runner's own paths) aren't the PR's.
+          no_symlinks() { # path tree
+            local path="$1" part="" c rel_part
+            [[ "$path" == /* ]] && part="/"
+            IFS=/ read -ra comps <<<"$path"
+            for c in "${comps[@]}"; do
+              [[ -n "$c" ]] || continue
+              part="${part%/}/$c"; [[ "$path" == /* ]] || part="${part#/}"
+              rel_part=$(realpath -m -s --relative-to="$top" -- "$part")
+              [[ "$rel_part" == .. || "$rel_part" == ../* ]] && continue
+              if [[ -L "$part" ]]; then
+                echo "::error::rule source $path goes through a symlink ($part) on the $2; rule sources can't contain symlinks"
+                exit 1
+              fi
+            done
+          }
+          # A realm's local dependencies, sorted: paths relative to the realm.
+          # strspc decodes realm.json with Go's encoding/json, which matches
+          # keys case-insensitively, so this does too, and fails on any shape
+          # it can't read the way strspc would.
+          local_deps() { # realm.json content
+            local out
+            out=$(jq -r '
+              # Go also folds some non-ASCII letters (Kelvin sign to k, long s
+              # to s), so a key that is not plain ASCII is refused, not guessed.
+              def ascii_keys: if any(keys[]; test("^[\\x20-\\x7e]*$") | not)
+                then error("a key is not plain ASCII") else . end;
+              def ci($k): [to_entries[] | select(.key | ascii_downcase == $k) | .value];
+              if type != "object" then error("realm.json is not an object") else ascii_keys end
+              | ci("dependencies")
+              | if length > 1 then error("dependencies given twice") else (.[0] // []) end
+              | if type != "array" then error("dependencies is not an array") else .[] end
+              | if type != "object" then error("a dependency is not an object") else ascii_keys | ci("source") end
+              | if length != 1 or (.[0] | type) != "string"
+                then error("a dependency has no single string source") else .[0] end
+              # One value per output line: a control character would split it.
+              | if test("[\u0000-\u001f\u007f]") then error("a dependency source has a control character") else . end
+            ' <<<"$1") || { echo "::error::cannot read the local dependencies of a realm.json" >&2; return 1; }
+            grep -v '://' <<<"$out" | sed '/^$/d' | sort -u || true
+          }
+          enqueue_deps() { # realm.json content, source as written
+            local dep deps
+            deps=$(local_deps "$1") || exit 1
+            while IFS= read -r dep; do
+              [[ -n "$dep" ]] || continue
+              if [[ "$dep" == /* ]]; then queue+=$'\n'"$dep"; else queue+=$'\n'"$2/$dep"; fi
+            done <<<"$deps"
+          }
+          # Paths are handled one per line, so a name under a source holding a
+          # control character (a newline would split it) fails, PR or base.
+          no_ctrl_paths() { # rel, source as written
+            if [[ -e "$top/$1" && -n "$(find "$top/$1" -name $'*[\x01-\x1f\x7f]*' -print -quit)" ]] \
+              || git -C "$top" ls-tree -r -z --name-only "$BASE_SHA" -- "$1" \
+                | LC_ALL=C grep -z '[[:cntrl:]]' >/dev/null; then
+              echo "::error::rule source $2 holds a path with a control character, which rule sources must not"
+              exit 1
+            fi
+          }
+          # Queue the local dependencies of every realm.json under a source,
+          # each relative to its own manifest's directory.
+          enqueue_tree_deps() { # rel, source as written
+            local m sub
+            while IFS= read -r m; do
+              [[ -n "$m" ]] || continue
+              sub=${m#"$1"}; sub=${sub#/}; sub=${sub%realm.json}; sub=${sub%/}
+              enqueue_deps "$(cat "$top/$m")" "$2${sub:+/$sub}"
+            done < <(cd "$top" && find "$1" -name realm.json -type f | sort)
+          }
+          realm_rel=""
+          [[ -z "$TRUSTED_REALM" ]] || realm_rel=$(realpath -m -s --relative-to="$top" -- "$TRUSTED_REALM")
+          # One source per line, so a control character would split one. strspc
+          # reads YAML keys case-sensitively, as yq does.
+          queue=$(yq -o=json '.' .strspc/config.yaml | jq -r '
+            [(.rules // [])[] | .source | select(. != null)][]
+            | if type != "string" then error("a rule source is not a string")
+              elif test("[\u0000-\u001f\u007f]") then error("a rule source has a control character")
+              else . end') || { echo "::error::cannot read the rule sources of .strspc/config.yaml"; exit 1; }
+          done_list=""
+          while [[ -n "$queue" ]]; do
+            src=${queue%%$'\n'*}
+            [[ "$queue" == *$'\n'* ]] && queue=${queue#*$'\n'} || queue=""
+            [[ -n "$src" && "$src" != *://* ]] || continue
+            # Lexical, never through a symlink the PR may have planted.
+            rel=$(realpath -m -s --relative-to="$top" -- "$src")
+            # An absolute path into the checkout is the PR's copy too, and so is
+            # one that only reaches it through a symlink: both fail, since the
+            # lexical path can't be restored from the base.
+            if [[ "$rel" == .. || "$rel" == ../* ]]; then
+              real=$(realpath -m --relative-to="$top" -- "$src")
+              if [[ "$real" != .. && "$real" != ../* ]]; then
+                echo "::error::rule source $src resolves into the checkout ($real); name it by a path relative to the repository"
+                exit 1
+              fi
+              echo "rule source $src is outside the checkout; the PR can't change it"
+              continue
+            fi
+            if [[ "$rel" == . ]]; then
+              echo "::error::rule source $src is the whole repository, so it can't be read from the base"
+              exit 1
+            fi
+            [[ $'\n'"$done_list" != *$'\n'"$rel"$'\n'* ]] || continue
+            done_list+="$rel"$'\n'
+            # strspc opens the path as written, so check every component of it,
+            # `..` included: a symlink the PR planted at foo would send
+            # foo/../rules elsewhere even though it normalises to rules.
+            no_symlinks "$src" "PR"
+            no_ctrl_paths "$rel" "$src"
+            if [[ -n "$realm_rel" && "$rel" == "$realm_rel" ]]; then
+              if [[ -n "$(find "$top/$rel" -type l -print -quit 2>/dev/null)" ]]; then
+                echo "::error::the realm $src holds a symlink; rule sources can't contain symlinks"
+                exit 1
+              fi
+              # Its rule files stay the PR's, but every realm.json in it, the
+              # sub-realms' included, comes from the base: the manifests pick
+              # dependencies, and a PR could otherwise drop or repoint one.
+              while IFS= read -r m; do
+                [[ -n "$m" ]] || continue
+                if git cat-file -e "$BASE_SHA:$m" 2>/dev/null; then
+                  git -C "$top" checkout "$BASE_SHA" -- "$m"
+                else
+                  echo "::error::this PR adds the realm manifest $m; a new realm or sub-realm needs a PR of its own, merged with bypass"
+                  exit 1
+                fi
+              done < <({ (cd "$top" && find "$rel" -name realm.json -type f); git -C "$top" ls-tree -r --name-only "$BASE_SHA" -- "$rel" | { grep -E '(^|/)realm\.json$' || true; }; } | sort -u)
+              # A manifest the base holds as a symlink would come back as one.
+              if [[ -n "$(find "$top/$rel" -type l -print -quit)" ]]; then
+                echo "::error::the realm $src holds a symlink after its manifests are restored from the base; rule sources can't contain symlinks"
+                exit 1
+              fi
+              echo "rule source $src: the realm, the PR's rule files with the base's manifests"
+              enqueue_tree_deps "$rel" "$src"
+              continue
+            fi
+            rm -rf -- "${top:?}/${rel:?}"
+            if ! git cat-file -e "$BASE_SHA:$rel" 2>/dev/null; then
+              echo "::warning::rule source $src is not on the base; it is left out"
+              continue
+            fi
+            git -C "$top" checkout "$BASE_SHA" -- "$rel"
+            # A symlink from the base would point into files the PR controls.
+            no_symlinks "$src" "base"
+            if [[ -n "$(find "$top/$rel" -type l -print -quit)" ]]; then
+              echo "::error::rule source $src holds a symlink on the base; rule sources can't contain symlinks"
+              exit 1
+            fi
+            echo "rule source $src: read from the base"
+            enqueue_tree_deps "$rel" "$src"
+          done
 
       - name: Restore evaluation cache
         # Opt-in (see the `cache` input): cache.db holds the evaluator's
@@ -144,7 +395,7 @@ jobs:
           printf 'mode=%s\nref=%s\n' "$mode" "$ref" >> "$GITHUB_OUTPUT"
 
       - name: Check code changes (Claude)
-        if: steps.key.outputs.has_key == 'true'
+        if: inputs.check && steps.key.outputs.has_key == 'true'
         run: strspc check "--$MODE" "$REF" --format "$FORMAT"
         env:
           MODE: ${{ steps.target.outputs.mode }}
@@ -156,7 +407,7 @@ jobs:
           STRSPC_TOKEN_OWNERS: ${{ vars.STRSPC_TOKEN_OWNERS }}
 
       - name: Check rules (static only)
-        if: steps.key.outputs.has_key != 'true'
+        if: inputs.check && steps.key.outputs.has_key != 'true'
         run: strspc check "--$MODE" "$REF" --static-only --format "$FORMAT"
         env:
           MODE: ${{ steps.target.outputs.mode }}
@@ -164,4 +415,18 @@ jobs:
           FORMAT: ${{ inputs.format }}
           GITHUB_TOKEN: ${{ secrets.STRSPC_GITHUB_TOKEN || github.token }}
           GH_TOKEN: ${{ github.token }}
+          STRSPC_TOKEN_OWNERS: ${{ vars.STRSPC_TOKEN_OWNERS }}
+
+      - name: Check rule citations
+        if: inputs.refs
+        run: |
+          set -- --format github --strict
+          [ "$ALLOW_STATE" = "none" ] && ALLOW_STATE=""
+          [ -n "$ALLOW_STATE" ] && set -- "$@" --allow-state "$ALLOW_STATE"
+          [ -n "$EXCLUDE" ] && set -- "$@" --exclude "$EXCLUDE"
+          strspc refs "$@"
+        env:
+          ALLOW_STATE: ${{ inputs.refs-allow-state }}
+          EXCLUDE: ${{ inputs.refs-exclude }}
+          GITHUB_TOKEN: ${{ secrets.STRSPC_GITHUB_TOKEN || github.token }}
           STRSPC_TOKEN_OWNERS: ${{ vars.STRSPC_TOKEN_OWNERS }}
