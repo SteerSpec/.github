@@ -29,6 +29,13 @@ visit [steerspec.dev](https://steerspec.dev).
 | [`.github/workflows/`](.github/workflows) | CI: markdown lint, link integrity, SteerSpec checks, PR auto-approve, release sync-back |
 | [`.github/workflows/strspc-required.yml`](.github/workflows/strspc-required.yml) | The SteerSpec checks as a trusted gate, required by an org ruleset so a PR can't rewrite them |
 | [`e2e/strspc-gate/`](e2e/strspc-gate) | End-to-end tests of that gate in a testbed org |
+| [`rules/`](rules) | The `dev.steerspec.github` realm: rules for the reusable workflows (`RWF`) and the gate (`REQGATE`) |
+| [`.strspc/config.yaml`](.strspc/config.yaml) | The rule sources `strspc check` resolves here: core and this realm |
+
+Like every SteerSpec repository that ships platform code, this one owns its rules as a realm, and CI
+validates the realm on each pull request. The rules and check jobs in [`ci.yml`](.github/workflows/ci.yml)
+call the local copies of `strspc-lint.yml` and `strspc-check.yml`, so a pull request runs its own
+version of them. Edit `rules/` only through the `strspc` CLI, so hashes stay consistent.
 
 ## How defaults apply
 
