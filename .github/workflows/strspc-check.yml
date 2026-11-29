@@ -318,6 +318,11 @@ jobs:
                   exit 1
                 fi
               done < <({ (cd "$top" && find "$rel" -name realm.json -type f); git ls-tree -r --name-only "$BASE_SHA" -- "$rel" | grep -E '(^|/)realm\.json$'; } | sort -u)
+              # A manifest the base holds as a symlink would come back as one.
+              if [[ -n "$(find "$top/$rel" -type l -print -quit)" ]]; then
+                echo "::error::the realm $src holds a symlink after its manifests are restored from the base; rule sources can't contain symlinks"
+                exit 1
+              fi
               echo "rule source $src: the realm, the PR's rule files with the base's manifests"
               enqueue_tree_deps "$rel" "$src"
               continue
