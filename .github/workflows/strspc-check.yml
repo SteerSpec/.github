@@ -247,7 +247,8 @@ jobs:
           # control character (a newline would split it) fails, PR or base.
           no_ctrl_paths() { # rel, source as written
             if [[ -e "$top/$1" && -n "$(find "$top/$1" -name $'*[\x01-\x1f\x7f]*' -print -quit)" ]] \
-              || git ls-tree -r -z --name-only "$BASE_SHA" -- "$1" | LC_ALL=C grep -qz '[[:cntrl:]]'; then
+              || git -C "$top" ls-tree -r -z --name-only "$BASE_SHA" -- "$1" \
+                | LC_ALL=C grep -z '[[:cntrl:]]' >/dev/null; then
               echo "::error::rule source $2 holds a path with a control character, which rule sources must not"
               exit 1
             fi
@@ -317,7 +318,7 @@ jobs:
                   echo "::error::this PR adds the realm manifest $m; a new realm or sub-realm needs a PR of its own, merged with bypass"
                   exit 1
                 fi
-              done < <({ (cd "$top" && find "$rel" -name realm.json -type f); git ls-tree -r --name-only "$BASE_SHA" -- "$rel" | grep -E '(^|/)realm\.json$'; } | sort -u)
+              done < <({ (cd "$top" && find "$rel" -name realm.json -type f); git -C "$top" ls-tree -r --name-only "$BASE_SHA" -- "$rel" | { grep -E '(^|/)realm\.json$' || true; }; } | sort -u)
               # A manifest the base holds as a symlink would come back as one.
               if [[ -n "$(find "$top/$rel" -type l -print -quit)" ]]; then
                 echo "::error::the realm $src holds a symlink after its manifests are restored from the base; rule sources can't contain symlinks"
