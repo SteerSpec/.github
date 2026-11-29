@@ -6,9 +6,9 @@
     "description": "The reusable workflows other SteerSpec repositories call: strspc-lint.yml, strspc-check.yml and strspc-deps-bump.yml."
   },
   "rule_set": {
-    "version": "0.1.6",
-    "timestamp": "2026-11-29T20:58:31Z",
-    "hash": "blake3:17a1eddc4243afd2d9f47b383519ac63caa82fa77145503cc4e616a74ed45dc2"
+    "version": "0.1.7",
+    "timestamp": "2026-11-29T21:17:25Z",
+    "hash": "blake3:64a518f41e664e13266b4651fd4f36650f1a75c1f41e17e2ad502abcda54d51f"
   },
   "rules": [
     {
@@ -23,7 +23,7 @@
     {
       "id": "RWF-002",
       "revision": 0,
-      "state": "D",
+      "state": "A",
       "body": "A reusable workflow MUST NOT run on, or document support for, the `pull_request_target` event.",
       "added_by": "github:pleberre",
       "added_at": "2026-11-29",
