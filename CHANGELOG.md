@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.4.0](https://github.com/SteerSpec/.github/compare/v1.3.2...v1.4.0) (2026-11-29)
+
+
+### Features
+
+* add a required-workflow entrypoint for trusted strspc gates ([#36](https://github.com/SteerSpec/.github/issues/36)) ([cfef2a7](https://github.com/SteerSpec/.github/commit/cfef2a715261efc936afc4c225c0b22daca95292))
+
+
+### Workflows
+
+* sync auto-approve caller to v1.12.3 ([#37](https://github.com/SteerSpec/.github/issues/37)) ([273fa56](https://github.com/SteerSpec/.github/commit/273fa5637730d934b10cc3cec35f17411d214b7a))
+
 ## [1.3.2](https://github.com/SteerSpec/.github/compare/v1.3.1...v1.3.2) (2026-11-28)
 
 
