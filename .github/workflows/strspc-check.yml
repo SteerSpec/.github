@@ -215,14 +215,20 @@ jobs:
           local_deps() { # realm.json content
             local out
             out=$(jq -r '
+              # Go also folds some non-ASCII letters (Kelvin sign to k, long s
+              # to s), so a key that is not plain ASCII is refused, not guessed.
+              def ascii_keys: if any(keys[]; test("^[\\x20-\\x7e]*$") | not)
+                then error("a key is not plain ASCII") else . end;
               def ci($k): [to_entries[] | select(.key | ascii_downcase == $k) | .value];
-              if type != "object" then error("realm.json is not an object") else . end
+              if type != "object" then error("realm.json is not an object") else ascii_keys end
               | ci("dependencies")
               | if length > 1 then error("dependencies given twice") else (.[0] // []) end
               | if type != "array" then error("dependencies is not an array") else .[] end
-              | if type != "object" then error("a dependency is not an object") else ci("source") end
+              | if type != "object" then error("a dependency is not an object") else ascii_keys | ci("source") end
               | if length != 1 or (.[0] | type) != "string"
                 then error("a dependency has no single string source") else .[0] end
+              # One value per output line: a control character would split it.
+              | if test("[\u0000-\u001f\u007f]") then error("a dependency source has a control character") else . end
             ' <<<"$1") || { echo "::error::cannot read the local dependencies of a realm.json" >&2; return 1; }
             grep -v '://' <<<"$out" | sed '/^$/d' | sort -u || true
           }
@@ -236,7 +242,13 @@ jobs:
           }
           realm_rel=""
           [[ -z "$TRUSTED_REALM" ]] || realm_rel=$(realpath -m -s --relative-to="$top" -- "$TRUSTED_REALM")
-          queue=$(yq -r '.rules[]? | .source | select(. != null)' .strspc/config.yaml)
+          # One source per line, so a control character would split one. strspc
+          # reads YAML keys case-sensitively, as yq does.
+          queue=$(yq -o=json '.' .strspc/config.yaml | jq -r '
+            [(.rules // [])[] | .source | select(. != null)][]
+            | if type != "string" then error("a rule source is not a string")
+              elif test("[\u0000-\u001f\u007f]") then error("a rule source has a control character")
+              else . end') || { echo "::error::cannot read the rule sources of .strspc/config.yaml"; exit 1; }
           done_list=""
           while [[ -n "$queue" ]]; do
             src=${queue%%$'\n'*}
