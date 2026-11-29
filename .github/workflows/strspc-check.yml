@@ -209,16 +209,30 @@ jobs:
             done
           }
           # A realm's local dependencies, sorted: paths relative to the realm.
+          # strspc decodes realm.json with Go's encoding/json, which matches
+          # keys case-insensitively, so this does too, and fails on any shape
+          # it can't read the way strspc would.
           local_deps() { # realm.json content
-            jq -r '(.dependencies // .realm.dependencies // [])[] | .source // empty' <<<"$1" \
-              | grep -v '://' | sort -u || true
+            local out
+            out=$(jq -r '
+              def ci($k): [to_entries[] | select(.key | ascii_downcase == $k) | .value];
+              if type != "object" then error("realm.json is not an object") else . end
+              | ci("dependencies")
+              | if length > 1 then error("dependencies given twice") else (.[0] // []) end
+              | if type != "array" then error("dependencies is not an array") else .[] end
+              | if type != "object" then error("a dependency is not an object") else ci("source") end
+              | if length != 1 or (.[0] | type) != "string"
+                then error("a dependency has no single string source") else .[0] end
+            ' <<<"$1") || { echo "::error::cannot read the local dependencies of a realm.json" >&2; return 1; }
+            grep -v '://' <<<"$out" | sed '/^$/d' | sort -u || true
           }
           enqueue_deps() { # realm.json content, source as written
-            local dep
+            local dep deps
+            deps=$(local_deps "$1") || exit 1
             while IFS= read -r dep; do
               [[ -n "$dep" ]] || continue
               if [[ "$dep" == /* ]]; then queue+=$'\n'"$dep"; else queue+=$'\n'"$2/$dep"; fi
-            done < <(local_deps "$1")
+            done <<<"$deps"
           }
           realm_rel=""
           [[ -z "$TRUSTED_REALM" ]] || realm_rel=$(realpath -m -s --relative-to="$top" -- "$TRUSTED_REALM")
@@ -263,7 +277,9 @@ jobs:
               # is deleted. A local dependency the base lacks fails the job.
               base_realm=$(git show "$BASE_SHA:$rel/realm.json" 2>/dev/null || echo '{}')
               if [[ -f "$top/$rel/realm.json" ]]; then
-                added=$(comm -13 <(local_deps "$base_realm") <(local_deps "$(cat "$top/$rel/realm.json")"))
+                base_deps=$(local_deps "$base_realm") || exit 1
+                pr_deps=$(local_deps "$(cat "$top/$rel/realm.json")") || exit 1
+                added=$(comm -13 <(printf '%s\n' "$base_deps" | sed '/^$/d') <(printf '%s\n' "$pr_deps" | sed '/^$/d'))
                 if [[ -n "$added" ]]; then
                   echo "::error::this PR adds local realm dependencies the base lacks (${added//$'\n'/, }); add them in a PR of their own, merged with bypass"
                   exit 1
