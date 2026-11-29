@@ -1,0 +1,61 @@
+{
+  "$schema": "./_schema/entity.v1.schema.json",
+  "entity": {
+    "id": "REQGATE",
+    "title": "Required strspc gate",
+    "description": "strspc-required.yml, the entrypoint an organization ruleset requires so a pull request cannot weaken the strspc checks that judge it."
+  },
+  "rule_set": {
+    "version": "0.1.5",
+    "timestamp": "2026-11-29T20:58:31Z",
+    "hash": "blake3:07c965cd50333da3fcc03b248ccb0cc1fbb5ca496c78182fe88606684608ae3a"
+  },
+  "rules": [
+    {
+      "id": "REQGATE-001",
+      "revision": 0,
+      "state": "D",
+      "body": "The gate MUST fail closed, so that an unset repository variable selects the default, which runs the job.",
+      "added_by": "github:pleberre",
+      "added_at": "2026-11-29",
+      "supersedes": null
+    },
+    {
+      "id": "REQGATE-002",
+      "revision": 0,
+      "state": "D",
+      "body": "The gate MUST call the reusable workflows at `@v1`, the ref its ruleset pins.",
+      "added_by": "github:pleberre",
+      "added_at": "2026-11-29",
+      "supersedes": null
+    },
+    {
+      "id": "REQGATE-003",
+      "revision": 0,
+      "state": "D",
+      "body": "The check job MUST read `.strspc/config.yaml`, every local rule source and every `realm.json` from the pull request's base, except the trusted realm's rule files, which come from the pull request.",
+      "added_by": "github:pleberre",
+      "added_at": "2026-11-29",
+      "supersedes": null
+    },
+    {
+      "id": "REQGATE-004",
+      "revision": 0,
+      "state": "D",
+      "body": "The check job MUST fail when a rule source contains a symlink or when the pull request adds a realm manifest.",
+      "added_by": "github:pleberre",
+      "added_at": "2026-11-29",
+      "supersedes": null
+    },
+    {
+      "id": "REQGATE-005",
+      "revision": 0,
+      "state": "D",
+      "body": "The gate MUST skip the lifecycle diff only on a same-repository pull request from `STRSPC_RELEASE_BRANCH` into `main`.",
+      "added_by": "github:pleberre",
+      "added_at": "2026-11-29",
+      "supersedes": null
+    }
+  ],
+  "notes": []
+}
