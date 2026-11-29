@@ -254,7 +254,11 @@ jobs:
                 exit 1
               fi
               echo "rule source $src: the realm, the PR's copy (linted and diffed by the same gate)"
-              # Its dependencies as the base declares them, not as the PR does.
+              # strspc reads the PR's realm.json, so its local dependencies are
+              # restored from the base too; one the base lacks is removed, and
+              # strspc then fails to resolve it. The base's own are added in
+              # case the PR dropped one.
+              [[ ! -f "$top/$rel/realm.json" ]] || enqueue_deps "$(cat "$top/$rel/realm.json")" "$src"
               enqueue_deps "$(git show "$BASE_SHA:$rel/realm.json" 2>/dev/null || echo '{}')" "$src"
               continue
             fi
