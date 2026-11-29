@@ -243,6 +243,15 @@ jobs:
               if [[ "$dep" == /* ]]; then queue+=$'\n'"$dep"; else queue+=$'\n'"$2/$dep"; fi
             done <<<"$deps"
           }
+          # Paths are handled one per line, so a name under a source holding a
+          # control character (a newline would split it) fails, PR or base.
+          no_ctrl_paths() { # rel, source as written
+            if [[ -e "$top/$1" && -n "$(find "$top/$1" -name $'*[\x01-\x1f\x7f]*' -print -quit)" ]] \
+              || git ls-tree -r -z --name-only "$BASE_SHA" -- "$1" | LC_ALL=C grep -qz '[[:cntrl:]]'; then
+              echo "::error::rule source $2 holds a path with a control character, which rule sources must not"
+              exit 1
+            fi
+          }
           # Queue the local dependencies of every realm.json under a source,
           # each relative to its own manifest's directory.
           enqueue_tree_deps() { # rel, source as written
@@ -291,6 +300,7 @@ jobs:
             # `..` included: a symlink the PR planted at foo would send
             # foo/../rules elsewhere even though it normalises to rules.
             no_symlinks "$src" "PR"
+            no_ctrl_paths "$rel" "$src"
             if [[ -n "$realm_rel" && "$rel" == "$realm_rel" ]]; then
               if [[ -n "$(find "$top/$rel" -type l -print -quit 2>/dev/null)" ]]; then
                 echo "::error::the realm $src holds a symlink; rule sources can't contain symlinks"
