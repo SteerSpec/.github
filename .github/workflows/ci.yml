@@ -63,8 +63,8 @@ jobs:
 
   # The dev.steerspec.github realm (STRSPC-003, STRSPC-004). Both jobs call the
   # local copies, so a PR that changes a reusable workflow runs its own version
-  # here before any caller pins it. The strspc-required gate skips this
-  # repository, so these jobs are the only strspc checks it gets.
+  # here before any caller pins it. The strspc-required gate runs the @v1
+  # copies of the same workflows here too, as in every gated repository.
   #
   # Lifecycle transitions are validated one PR at a time on the way into
   # develop. A release (the same-repository develop -> main PR, and the
