@@ -57,9 +57,10 @@ name: strspc required
 # The check job reads .strspc/config.yaml, and the local rule sources and
 # local realm dependencies it names, from the PR's base, so the PR can't point
 # strspc check or the citation check at empty rule sources, drop dependencies
-# or clear fail_on. The realm (STRSPC_RULES_PATH) stays the PR's copy, since
-# the rules job lints and diffs it: a rule the PR adds is checked, and can be
-# cited, in that PR. With STRSPC_LINT='false' nothing vouches for the realm,
+# or clear fail_on. The realm's rule files (STRSPC_RULES_PATH) stay the PR's
+# copy, since the rules job lints and diffs them: a rule the PR adds is
+# checked, and can be cited, in that PR. Its realm.json manifests come from the
+# base, so a dependency bump applies from the next PR. With STRSPC_LINT='false' nothing vouches for the realm,
 # so it comes from the base too. A change to the config or to the other
 # sources applies from the next PR. A base with no config fails the check job.
 #

@@ -33,10 +33,12 @@ name: strspc check
 # input: a PR could point it at empty rule sources and pass. strspc-required.yml
 # passes `config-from-base: true`, which reads the config, and every local
 # rule source it names, from the PR's base instead. The one exception is
-# `trusted-realm`, the repository's own realm, which stays the PR's copy: the
-# same gate lints it and diffs its lifecycle, so a rule the PR adds is checked,
-# and can be cited, in that PR. Other local sources and every local realm
-# dependency come from the base, and a change to them applies from the next PR.
+# the rule files of `trusted-realm`, the repository's own realm, which stay
+# the PR's copy: the same gate lints them and diffs their lifecycle, so a rule
+# the PR adds is checked, and can be cited, in that PR. Its realm.json
+# manifests, other local sources and every local realm dependency come from
+# the base, and a change to them, a dependency bump included, applies from the
+# next PR.
 # `refs: true` runs the citation check (`strspc refs`) after that restore, so
 # it resolves citations against the same rules.
 # A config read from the head can:
@@ -103,9 +105,10 @@ on:
         default: ""
       trusted-realm:
         description: >
-          With config-from-base, the realm directory kept as the PR's copy
-          because the caller lints and diffs it in the same gate. Its local
-          dependencies still come from the base's realm.json. Empty restores
+          With config-from-base, the realm directory whose rule files stay
+          the PR's copy, because the caller lints and diffs it in the same
+          gate. Its realm.json manifests, sub-realms' included, still come
+          from the base, and so do their local dependencies. Empty restores
           every local source from the base.
         type: string
         required: false
@@ -240,6 +243,16 @@ jobs:
               if [[ "$dep" == /* ]]; then queue+=$'\n'"$dep"; else queue+=$'\n'"$2/$dep"; fi
             done <<<"$deps"
           }
+          # Queue the local dependencies of every realm.json under a source,
+          # each relative to its own manifest's directory.
+          enqueue_tree_deps() { # rel, source as written
+            local m sub
+            while IFS= read -r m; do
+              [[ -n "$m" ]] || continue
+              sub=${m#"$1"}; sub=${sub#/}; sub=${sub%realm.json}; sub=${sub%/}
+              enqueue_deps "$(cat "$top/$m")" "$2${sub:+/$sub}"
+            done < <(cd "$top" && find "$1" -name realm.json -type f | sort)
+          }
           realm_rel=""
           [[ -z "$TRUSTED_REALM" ]] || realm_rel=$(realpath -m -s --relative-to="$top" -- "$TRUSTED_REALM")
           # One source per line, so a control character would split one. strspc
@@ -283,21 +296,20 @@ jobs:
                 echo "::error::the realm $src holds a symlink; rule sources can't contain symlinks"
                 exit 1
               fi
-              echo "rule source $src: the realm, the PR's copy (linted and diffed by the same gate)"
-              # strspc reads the PR's realm.json, but only the base's local
-              # dependencies are restored: a path from the PR never picks what
-              # is deleted. A local dependency the base lacks fails the job.
-              base_realm=$(git show "$BASE_SHA:$rel/realm.json" 2>/dev/null || echo '{}')
-              if [[ -f "$top/$rel/realm.json" ]]; then
-                base_deps=$(local_deps "$base_realm") || exit 1
-                pr_deps=$(local_deps "$(cat "$top/$rel/realm.json")") || exit 1
-                added=$(comm -13 <(printf '%s\n' "$base_deps" | sed '/^$/d') <(printf '%s\n' "$pr_deps" | sed '/^$/d'))
-                if [[ -n "$added" ]]; then
-                  echo "::error::this PR adds local realm dependencies the base lacks (${added//$'\n'/, }); add them in a PR of their own, merged with bypass"
+              # Its rule files stay the PR's, but every realm.json in it, the
+              # sub-realms' included, comes from the base: the manifests pick
+              # dependencies, and a PR could otherwise drop or repoint one.
+              while IFS= read -r m; do
+                [[ -n "$m" ]] || continue
+                if git cat-file -e "$BASE_SHA:$m" 2>/dev/null; then
+                  git -C "$top" checkout "$BASE_SHA" -- "$m"
+                else
+                  echo "::error::this PR adds the realm manifest $m; a new realm or sub-realm needs a PR of its own, merged with bypass"
                   exit 1
                 fi
-              fi
-              enqueue_deps "$base_realm" "$src"
+              done < <({ (cd "$top" && find "$rel" -name realm.json -type f); git ls-tree -r --name-only "$BASE_SHA" -- "$rel" | grep -E '(^|/)realm\.json$'; } | sort -u)
+              echo "rule source $src: the realm, the PR's rule files with the base's manifests"
+              enqueue_tree_deps "$rel" "$src"
               continue
             fi
             rm -rf -- "${top:?}/${rel:?}"
@@ -313,7 +325,7 @@ jobs:
               exit 1
             fi
             echo "rule source $src: read from the base"
-            [[ ! -f "$top/$rel/realm.json" ]] || enqueue_deps "$(cat "$top/$rel/realm.json")" "$src"
+            enqueue_tree_deps "$rel" "$src"
           done
 
       - name: Restore evaluation cache

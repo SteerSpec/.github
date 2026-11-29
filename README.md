@@ -80,12 +80,14 @@ ruleset covers it, so it changes only through PRs that were themselves diffed.
 
 **What `strspc check` and the citation check read.** Both run in the gate's check job, which reads
 `.strspc/config.yaml`, and every local rule source and local realm dependency it names, from the PR's
-base. A PR therefore can't point them at empty rules, drop dependencies or clear `fail_on`. The realm
-at `STRSPC_RULES_PATH` stays the PR's copy, because the same gate lints it and diffs its lifecycle: a
-rule the PR adds is checked, and can be cited, in that PR. With `STRSPC_LINT=false` nothing vouches
+base. A PR therefore can't point them at empty rules, drop dependencies or clear `fail_on`. The rule
+files of the realm at `STRSPC_RULES_PATH` stay the PR's copy, because the same gate lints them and
+diffs their lifecycle: a rule the PR adds is checked, and can be cited, in that PR. The realm's
+`realm.json` manifests, sub-realms' included, come from the base, so a dependency bump applies from
+the next PR. With `STRSPC_LINT=false` nothing vouches
 for the realm, so it is read from the base too. A change to the config or to the other sources applies
 from the next PR. A repository's first config needs a merge with bypass, or `STRSPC_CHECK=false`
-until it lands, and so does a new local realm dependency. Rule sources can't contain symlinks.
+until it lands, and so does a new realm or sub-realm manifest. Rule sources can't contain symlinks.
 
 ## Contributing
 
