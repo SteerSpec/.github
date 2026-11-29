@@ -27,6 +27,8 @@ visit [steerspec.dev](https://steerspec.dev).
 | [`SECURITY.md`](SECURITY.md) | How to report a vulnerability |
 | [`LICENSE`](LICENSE) | Apache 2.0 |
 | [`.github/workflows/`](.github/workflows) | CI: markdown lint, link integrity, SteerSpec checks, PR auto-approve, release sync-back |
+| [`.github/workflows/strspc-required.yml`](.github/workflows/strspc-required.yml) | The SteerSpec checks as a trusted gate, required by an org ruleset so a PR can't rewrite them |
+| [`e2e/strspc-gate/`](e2e/strspc-gate) | End-to-end tests of that gate in a testbed org |
 
 ## How defaults apply
 
@@ -43,6 +45,49 @@ a merge commit, carries the bundle to `main`. release-please then opens a releas
 Callers that pin `@main` see only promoted workflows, and callers that pin `@v1` only released ones.
 Release tags cannot be moved or deleted, and only the steerspec-sync App, used by the release
 workflow, can move `v1`.
+
+## Trusted strspc gate
+
+A repository's own `strspc-lint` and `strspc-check` callers run from the PR's head, so the PR they
+check can rewrite or delete them. For a gate a PR can't weaken, an org ruleset requires
+[`strspc-required.yml`](.github/workflows/strspc-required.yml) through a `workflows` rule pinned to
+`refs/tags/v1`; GitHub reads that file at the pinned ref. Its header has the ruleset setup.
+
+Each gated repository configures the gate with repository variables, which only its admins can set:
+
+| Variable | Default | Effect |
+| -------- | ------- | ------ |
+| `STRSPC_RULES_PATH` | `rules/` | Realm directory |
+| `STRSPC_CORE` | `false` | `true` for the core realm |
+| `STRSPC_REFS` | `false` | `true` validates the rule ids Markdown files cite |
+| `STRSPC_REFS_ALLOW_STATE` | `D` | States a citation may name; `none` allows none |
+| `STRSPC_REFS_EXCLUDE` | none | Globs the citation check skips |
+| `STRSPC_CLI_VERSION` | `latest` | strspc release |
+| `STRSPC_LINT` | runs | `false` skips the realm lint |
+| `STRSPC_CHECK` | runs | `false` skips `strspc check` |
+| `STRSPC_RELEASE_BRANCH` | none | Branch whose PRs into `main` skip the lifecycle diff |
+
+The gate is fail-closed: a repository with no variables runs both jobs with the defaults. Setting both
+`STRSPC_LINT` and `STRSPC_CHECK` to `false`, with `STRSPC_REFS` unset, ungates the repository.
+
+**`STRSPC_RELEASE_BRANCH`.** The lifecycle diff (`strspc diff`) rejects skipped lifecycle steps. A
+promotion PR such as `develop → main` aggregates steps that were each diffed on their way into
+`develop`, so the diff would misread it. Set `STRSPC_RELEASE_BRANCH=develop` in every repository that
+promotes `develop` to `main`; the diff is then skipped only on a PR from that branch, in the same
+repository, into `main`. Unset, every PR is diffed: a branch name proves nothing by itself, and in a
+repository without `develop` a writer could create one to skip the diff. Name a branch only if the
+ruleset covers it, so it changes only through PRs that were themselves diffed.
+
+**What `strspc check` and the citation check read.** Both run in the gate's check job, which reads
+`.strspc/config.yaml`, and every local rule source and local realm dependency it names, from the PR's
+base. A PR therefore can't point them at empty rules, drop dependencies or clear `fail_on`. The rule
+files of the realm at `STRSPC_RULES_PATH` stay the PR's copy, because the same gate lints them and
+diffs their lifecycle: a rule the PR adds is checked, and can be cited, in that PR. The realm's
+`realm.json` manifests, sub-realms' included, come from the base, so a dependency bump applies from
+the next PR. With `STRSPC_LINT=false` nothing vouches
+for the realm, so it is read from the base too. A change to the config or to the other sources applies
+from the next PR. A repository's first config needs a merge with bypass, or `STRSPC_CHECK=false`
+until it lands, and so does a new realm or sub-realm manifest. Rule sources can't contain symlinks.
 
 ## Contributing
 

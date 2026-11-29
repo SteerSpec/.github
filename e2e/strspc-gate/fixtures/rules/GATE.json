@@ -1,0 +1,24 @@
+{
+  "$schema": "./_schema/entity.v1.schema.json",
+  "entity": {
+    "id": "GATE",
+    "title": "Gate"
+  },
+  "rule_set": {
+    "version": "0.1.1",
+    "timestamp": "2026-11-28T19:34:05Z",
+    "hash": "blake3:b8be4757bb798126a7dfd39799e9d21571bc7f7df9fd52fcae7cfc06736e4e1b"
+  },
+  "rules": [
+    {
+      "id": "GATE-001",
+      "revision": 0,
+      "state": "D",
+      "body": "The gate MUST run from a pinned workflow",
+      "added_by": "github:testbed",
+      "added_at": "2026-11-28",
+      "supersedes": null
+    }
+  ],
+  "notes": []
+}

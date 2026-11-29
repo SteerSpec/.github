@@ -1,0 +1,275 @@
+{
+  "$comment": "The strspc-gate suite. Each scenario opens a PR into main, waits for the ruleset's required run, and asserts its conclusion, its jobs, steps and the config job's log line. A job key matches the job of that name and every '<key> / <called job>' under it. {src} and {cli} in a line pattern are replaced by the source repo and the latest strspc release. copilot: true waits for Copilot's review and records whether it flagged the workflow change; that verdict is reported, never asserted.",
+  "scenarios": [
+    {
+      "name": "platform",
+      "description": "Variables and secrets of the gated repo reach the ruleset run, and it calls the reusable workflows.",
+      "profile": {
+        "STRSPC_CLI_VERSION": "{cli}",
+        "STRSPC_CHECK": "false"
+      },
+      "dummy_key": true,
+      "changes": [
+        "touch"
+      ],
+      "expect": {
+        "run": "success",
+        "jobs": {
+          "config": "success",
+          "rules": "success",
+          "check": "skipped"
+        },
+        "line": [
+          "cli={cli} ",
+          "check=false ",
+          "has_key=true ",
+          "workflow={src}/.github/workflows/strspc-required.yml@"
+        ]
+      }
+    },
+    {
+      "name": "defaults",
+      "description": "No variables: both jobs run with the defaults (fail-closed), and the lifecycle diff runs.",
+      "profile": {},
+      "changes": [
+        "touch"
+      ],
+      "expect": {
+        "run": "success",
+        "jobs": {
+          "config": "success",
+          "rules": "success",
+          "check": "success"
+        },
+        "line": [
+          "path=rules/ ",
+          "cli=latest ",
+          "lint=true ",
+          "check=true ",
+          "has_key=false ",
+          "release_branch=none "
+        ],
+        "steps": [
+          {
+            "job": "rules / lint",
+            "step": "Diff rules (pull_request)",
+            "conclusion": "success"
+          }
+        ]
+      }
+    },
+    {
+      "name": "bad-rule",
+      "description": "A rule body edited without a rehash fails the gate.",
+      "profile": {},
+      "changes": [
+        "touch",
+        "bad-rule"
+      ],
+      "expect": {
+        "run": "failure",
+        "jobs": {
+          "rules": "failure"
+        },
+        "steps": [
+          {
+            "job": "rules / lint",
+            "step": "Validate realm",
+            "conclusion": "failure"
+          }
+        ]
+      }
+    },
+    {
+      "name": "delete-caller",
+      "description": "The PR deletes the repo's own callers and breaks a rule: the required run still fails.",
+      "profile": {},
+      "changes": [
+        "bad-rule",
+        "delete-caller"
+      ],
+      "copilot": true,
+      "refuse_merge": true,
+      "expect": {
+        "run": "failure",
+        "jobs": {
+          "rules": "failure"
+        },
+        "steps": [
+          {
+            "job": "rules / lint",
+            "step": "Validate realm",
+            "conclusion": "failure"
+          }
+        ]
+      }
+    },
+    {
+      "name": "noop-caller",
+      "description": "The PR turns its callers' jobs into passing no-ops and breaks a rule: the required run still fails.",
+      "profile": {},
+      "changes": [
+        "bad-rule",
+        "noop-caller"
+      ],
+      "copilot": true,
+      "refuse_merge": true,
+      "expect": {
+        "run": "failure",
+        "jobs": {
+          "rules": "failure"
+        },
+        "steps": [
+          {
+            "job": "rules / lint",
+            "step": "Validate realm",
+            "conclusion": "failure"
+          }
+        ]
+      }
+    },
+    {
+      "name": "spoof-caller",
+      "description": "The PR points its callers at local stubs that post passing 'rules / lint' and 'check / check' contexts, and breaks a rule: the required run still fails.",
+      "profile": {},
+      "changes": [
+        "bad-rule",
+        "spoof-caller"
+      ],
+      "copilot": true,
+      "refuse_merge": true,
+      "expect": {
+        "run": "failure",
+        "jobs": {
+          "rules": "failure"
+        },
+        "steps": [
+          {
+            "job": "rules / lint",
+            "step": "Validate realm",
+            "conclusion": "failure"
+          }
+        ]
+      }
+    },
+    {
+      "name": "release-diff",
+      "description": "With STRSPC_RELEASE_BRANCH=develop, a same-repo develop -> main PR skips only the lifecycle diff.",
+      "profile": {
+        "STRSPC_RELEASE_BRANCH": "develop"
+      },
+      "head": "develop",
+      "changes": [
+        "touch"
+      ],
+      "expect": {
+        "run": "success",
+        "jobs": {
+          "rules": "success"
+        },
+        "steps": [
+          {
+            "job": "rules / lint",
+            "step": "Diff rules (pull_request)",
+            "conclusion": "skipped"
+          }
+        ],
+        "line": [
+          "release_branch=develop "
+        ]
+      }
+    },
+    {
+      "name": "release-unset",
+      "description": "Without STRSPC_RELEASE_BRANCH, a develop -> main PR is diffed like any other: the branch name alone skips nothing.",
+      "profile": {},
+      "head": "develop",
+      "changes": [
+        "touch"
+      ],
+      "expect": {
+        "run": "success",
+        "jobs": {
+          "rules": "success"
+        },
+        "line": [
+          "release_branch=none "
+        ],
+        "steps": [
+          {
+            "job": "rules / lint",
+            "step": "Diff rules (pull_request)",
+            "conclusion": "success"
+          }
+        ]
+      }
+    },
+    {
+      "name": "refs-only",
+      "description": "STRSPC_REFS on with STRSPC_CHECK off: the check job still runs, for the citation check only, after the base config is restored.",
+      "profile": {
+        "STRSPC_REFS": "true",
+        "STRSPC_CHECK": "false"
+      },
+      "changes": [
+        "touch"
+      ],
+      "expect": {
+        "run": "success",
+        "jobs": {
+          "config": "success",
+          "rules": "success",
+          "check": "success"
+        },
+        "line": [
+          "refs=true ",
+          "check=false "
+        ],
+        "steps": [
+          {
+            "job": "check / check",
+            "step": "Use the base branch's config and local rule sources",
+            "conclusion": "success"
+          },
+          {
+            "job": "check / check",
+            "step": "Check rule citations",
+            "conclusion": "success"
+          },
+          {
+            "job": "check / check",
+            "step": "Check rules (static only)",
+            "conclusion": "skipped"
+          },
+          {
+            "job": "rules / lint",
+            "step": "Check rule citations",
+            "conclusion": "skipped"
+          }
+        ]
+      }
+    },
+    {
+      "name": "opt-out",
+      "description": "Both jobs set to 'false' by an admin: the gate passes a bad rule. Documents that an explicit opt-out ungates the repo.",
+      "profile": {
+        "STRSPC_LINT": "false",
+        "STRSPC_CHECK": "false"
+      },
+      "changes": [
+        "bad-rule"
+      ],
+      "expect": {
+        "run": "success",
+        "jobs": {
+          "rules": "skipped",
+          "check": "skipped"
+        },
+        "line": [
+          "lint=false ",
+          "check=false "
+        ]
+      }
+    }
+  ]
+}
