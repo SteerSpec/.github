@@ -1,0 +1,70 @@
+{
+  "$schema": "./_schema/entity.v1.schema.json",
+  "entity": {
+    "id": "RWF",
+    "title": "Reusable workflows",
+    "description": "The reusable workflows other SteerSpec repositories call: strspc-lint.yml, strspc-check.yml and strspc-deps-bump.yml."
+  },
+  "rule_set": {
+    "version": "0.1.7",
+    "timestamp": "2026-11-29T21:17:25Z",
+    "hash": "blake3:64a518f41e664e13266b4651fd4f36650f1a75c1f41e17e2ad502abcda54d51f"
+  },
+  "rules": [
+    {
+      "id": "RWF-001",
+      "revision": 0,
+      "state": "D",
+      "body": "A reusable workflow MUST pin every action outside SteerSpec/.github to a full commit SHA.",
+      "added_by": "github:pleberre",
+      "added_at": "2026-11-29",
+      "supersedes": null
+    },
+    {
+      "id": "RWF-002",
+      "revision": 0,
+      "state": "A",
+      "body": "A reusable workflow MUST NOT run on, or document support for, the `pull_request_target` event.",
+      "added_by": "github:pleberre",
+      "added_at": "2026-11-29",
+      "supersedes": null
+    },
+    {
+      "id": "RWF-003",
+      "revision": 0,
+      "state": "D",
+      "body": "A reusable workflow MUST set its top-level `permissions` to `contents: read`, granting any wider scope per job.",
+      "added_by": "github:pleberre",
+      "added_at": "2026-11-29",
+      "supersedes": null
+    },
+    {
+      "id": "RWF-004",
+      "revision": 0,
+      "state": "D",
+      "body": "A job that checks out the repository MUST expose a secret only in the `env` of the steps that use it, never in job-level `env`.",
+      "added_by": "github:pleberre",
+      "added_at": "2026-11-29",
+      "supersedes": null
+    },
+    {
+      "id": "RWF-005",
+      "revision": 0,
+      "state": "D",
+      "body": "`strspc-check.yml` MUST run `strspc check --static-only` instead of failing when the caller passes no `ANTHROPIC_API_KEY`.",
+      "added_by": "github:pleberre",
+      "added_at": "2026-11-29",
+      "supersedes": null
+    },
+    {
+      "id": "RWF-006",
+      "revision": 0,
+      "state": "D",
+      "body": "`strspc-check.yml` MUST NOT save the evaluation cache unless the caller sets the `cache` input.",
+      "added_by": "github:pleberre",
+      "added_at": "2026-11-29",
+      "supersedes": null
+    }
+  ],
+  "notes": []
+}

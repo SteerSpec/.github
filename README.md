@@ -9,7 +9,7 @@
 [![CI](https://github.com/SteerSpec/.github/actions/workflows/ci.yml/badge.svg)](https://github.com/SteerSpec/.github/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 
-[Contents](#contents) · [How defaults apply](#how-defaults-apply) · [Branches and releases](#branches-and-releases) · [Contributing](#contributing)
+[Contents](#contents) · [How defaults apply](#how-defaults-apply) · [Branches and releases](#branches-and-releases) · [Wiring a repository](#wiring-a-repository) · [Trusted strspc gate](#trusted-strspc-gate) · [Contributing](#contributing)
 
 </div>
 
@@ -29,6 +29,13 @@ visit [steerspec.dev](https://steerspec.dev).
 | [`.github/workflows/`](.github/workflows) | CI: markdown lint, link integrity, SteerSpec checks, PR auto-approve, release sync-back |
 | [`.github/workflows/strspc-required.yml`](.github/workflows/strspc-required.yml) | The SteerSpec checks as a trusted gate, required by an org ruleset so a PR can't rewrite them |
 | [`e2e/strspc-gate/`](e2e/strspc-gate) | End-to-end tests of that gate in a testbed org |
+| [`rules/`](rules) | The `dev.steerspec.github` realm: rules for the reusable workflows (`RWF`) and the gate (`REQGATE`) |
+| [`.strspc/config.yaml`](.strspc/config.yaml) | The rule sources `strspc check` resolves here: core and this realm |
+
+Like every SteerSpec repository that ships platform code, this one owns its rules as a realm, and CI
+validates the realm on each pull request. The rules and check jobs in [`ci.yml`](.github/workflows/ci.yml)
+call the local copies of `strspc-lint.yml` and `strspc-check.yml`, so a pull request runs its own
+version of them. Edit `rules/` only through the `strspc` CLI, so hashes stay consistent.
 
 ## How defaults apply
 
@@ -45,6 +52,28 @@ a merge commit, carries the bundle to `main`. release-please then opens a releas
 Callers that pin `@main` see only promoted workflows, and callers that pin `@v1` only released ones.
 Release tags cannot be moved or deleted, and only the steerspec-sync App, used by the release
 workflow, can move `v1`.
+
+## Wiring a repository
+
+Don't write the callers of the reusable SteerSpec workflows by hand. In the repository, run:
+
+```bash
+strspc ci init            # realm repo → strspc-lint.yml; other repos → strspc-check.yml + .strspc/config.yaml
+strspc ci init --dry-run  # print the files instead of writing them
+```
+
+A repository with `rules/realm.json` gets `.github/workflows/strspc-lint.yml`, which validates the
+realm, lints its entities and checks lifecycle transitions. Any other repository gets
+`.github/workflows/strspc-check.yml` and a `.strspc/config.yaml` naming the rules it consumes. Pass
+`--rules-source` to point a consumer at a realm, `--workflow-ref` to pin a ref of this repository
+(default `v1`), `--cli-version` to pin a strspc release, and `--force` to regenerate existing files.
+The next strspc release adds `strspc ci update`, which rewrites those workflows from the current
+templates and keeps their inputs. The
+[CLI's CI guide](https://github.com/SteerSpec/strspc-CLI/blob/main/docs/render-and-ci.md#continuous-integration)
+has every flag.
+
+These callers run from the PR's head, so the PR they check can change them. To make the checks a gate,
+add the trusted gate below.
 
 ## Trusted strspc gate
 

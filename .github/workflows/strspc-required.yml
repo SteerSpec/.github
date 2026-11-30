@@ -85,7 +85,6 @@ jobs:
   # One log line that says what the gate resolved, so a run can be judged on
   # what it checked, not only on whether it passed.
   config:
-    if: github.repository != 'SteerSpec/.github'
     runs-on: ubuntu-latest
     permissions: {}
     steps:
@@ -107,7 +106,7 @@ jobs:
 
   rules:
     needs: config
-    if: github.repository != 'SteerSpec/.github' && vars.STRSPC_LINT != 'false'
+    if: vars.STRSPC_LINT != 'false'
     uses: SteerSpec/.github/.github/workflows/strspc-lint.yml@v1
     permissions:
       contents: read
@@ -131,9 +130,7 @@ jobs:
 
   check:
     needs: config
-    if: >-
-      github.repository != 'SteerSpec/.github'
-      && (vars.STRSPC_CHECK != 'false' || vars.STRSPC_REFS == 'true')
+    if: vars.STRSPC_CHECK != 'false' || vars.STRSPC_REFS == 'true'
     uses: SteerSpec/.github/.github/workflows/strspc-check.yml@v1
     permissions:
       contents: read
