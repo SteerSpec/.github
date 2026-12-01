@@ -1,0 +1,8 @@
+issue-prefix: "dotgithub"
+dolt:
+    shared-server: true
+export:
+    auto: true
+    path: issues.jsonl
+sync:
+    remote: "git+https://github.com/SteerSpec/.github.git"
