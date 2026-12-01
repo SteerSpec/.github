@@ -10,9 +10,11 @@ rules:
   - source: ./rules/
     scope: global
 
+# Evaluated to run the platform's own tooling on itself
+# (SteerSpec/strspc-spec#80). Without ANTHROPIC_API_KEY, as on a fork pull
+# request, the check runs `strspc check --static-only` instead.
 evaluator:
-  # No AI evaluation yet: every rule is Draft, so nothing can fail on it.
-  provider: null
+  provider: claude
 
 cache:
   ttl: 24h
