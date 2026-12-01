@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.5.0](https://github.com/SteerSpec/.github/compare/v1.4.0...v1.5.0) (2026-11-30)
+
+
+### Features
+
+* add the dev.steerspec.github realm for the workflows and gate ([#42](https://github.com/SteerSpec/.github/issues/42)) ([8b18c8b](https://github.com/SteerSpec/.github/commit/8b18c8b871cf437c3cfebcf1625c3f8c20dff88f))
+* run the strspc-required gate on this repository too ([#44](https://github.com/SteerSpec/.github/issues/44)) ([4731040](https://github.com/SteerSpec/.github/commit/4731040e786791996ca683d76e475d23875b2a45))
+
+
+### Bug Fixes
+
+* abandon RWF-002, the pull_request_target rule ([#43](https://github.com/SteerSpec/.github/issues/43)) ([5115267](https://github.com/SteerSpec/.github/commit/51152676cf36f97c9eb4ca61ca6dddc6a6ac0b3a))
+
+
+### Documentation
+
+* point the README at strspc ci init ([#41](https://github.com/SteerSpec/.github/issues/41)) ([1bb5c3c](https://github.com/SteerSpec/.github/commit/1bb5c3cac4d7342c60adc25d5fa93163fdc2d01c))
+
 ## [1.4.0](https://github.com/SteerSpec/.github/compare/v1.3.2...v1.4.0) (2026-11-29)
 
 
