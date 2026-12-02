@@ -11,8 +11,10 @@ rules:
     scope: global
 
 # Evaluated to run the platform's own tooling on itself
-# (SteerSpec/strspc-spec#80). Without ANTHROPIC_API_KEY, as on a fork pull
-# request, the check runs `strspc check --static-only` instead.
+# (SteerSpec/strspc-spec#80). Only the org strspc-gate, pinned at v1, gets
+# ANTHROPIC_API_KEY, so the key never reaches workflow code a pull request can
+# change and each change is evaluated once. The local ci.yml check, and the
+# gate on a fork pull request, run `strspc check --static-only` instead.
 evaluator:
   provider: claude
 
