@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.6.0](https://github.com/SteerSpec/.github/compare/v1.5.0...v1.6.0) (2026-12-02)
+
+
+### Features
+
+* fail the strspc gate when a configured evaluator has no key ([#52](https://github.com/SteerSpec/.github/issues/52)) ([e8dd4e2](https://github.com/SteerSpec/.github/commit/e8dd4e20752807288005936d7bdc4ddcbc979019))
+
+
+### Workflows
+
+* evaluate changes with the claude provider ([#50](https://github.com/SteerSpec/.github/issues/50)) ([0065d71](https://github.com/SteerSpec/.github/commit/0065d71795d8037fbbb96124188ba37962754647))
+
 ## [1.5.0](https://github.com/SteerSpec/.github/compare/v1.4.0...v1.5.0) (2026-11-30)
 
 
