@@ -31,6 +31,9 @@ name: strspc required
 #   STRSPC_CLI_VERSION       strspc release                       latest
 #   STRSPC_LINT              'false' skips the realm lint         runs
 #   STRSPC_CHECK             'false' skips strspc check           runs
+#   STRSPC_REQUIRE_EVALUATOR 'false' lets a config that names an  required
+#                            evaluator run static-only without
+#                            its key
 #   STRSPC_RELEASE_BRANCH    branch whose PRs into main skip the  (none: every
 #                            lifecycle diff, such as develop      PR is diffed)
 #
@@ -67,8 +70,10 @@ name: strspc required
 # STRSPC_REFS runs the citation check in the check job, not the rules job, for
 # that reason; the check job then runs even with STRSPC_CHECK='false'.
 #
-# Secrets come from the gated repository. A fork PR gets none, so its
-# strspc check runs static-only (no evaluator key).
+# Secrets come from the gated repository. When the base's config names an
+# evaluator, a same-repository PR without ANTHROPIC_API_KEY fails the check
+# job instead of passing static-only, so AI evaluation can't silently stop.
+# A fork PR gets no secrets, so its check runs static-only with a warning.
 #
 # `on:` filters are ignored for ruleset workflows: they run on pull_request
 # opened, synchronize and reopened. They never run for a PR opened with the
@@ -98,11 +103,12 @@ jobs:
           REFS: ${{ vars.STRSPC_REFS == 'true' }}
           LINT: ${{ vars.STRSPC_LINT != 'false' }}
           CHECK: ${{ vars.STRSPC_CHECK != 'false' }}
+          REQUIRE_EVAL: ${{ vars.STRSPC_REQUIRE_EVALUATOR != 'false' }}
           RELEASE_BRANCH: ${{ vars.STRSPC_RELEASE_BRANCH }}
           HAS_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
           WORKFLOW_REF: ${{ github.workflow_ref }}
         run: |
-          echo "strspc-gate repo=$REPO pr=$PR path=$RULES_PATH cli=$CLI core=$CORE refs=$REFS lint=$LINT check=$CHECK release_branch=${RELEASE_BRANCH:-none} has_key=$HAS_KEY workflow=$WORKFLOW_REF"
+          echo "strspc-gate repo=$REPO pr=$PR path=$RULES_PATH cli=$CLI core=$CORE refs=$REFS lint=$LINT check=$CHECK require_eval=$REQUIRE_EVAL release_branch=${RELEASE_BRANCH:-none} has_key=$HAS_KEY workflow=$WORKFLOW_REF"
 
   rules:
     needs: config
@@ -139,6 +145,7 @@ jobs:
       cli-version: ${{ vars.STRSPC_CLI_VERSION || 'latest' }}
       config-from-base: true
       check: ${{ vars.STRSPC_CHECK != 'false' }}
+      require-evaluator: ${{ vars.STRSPC_REQUIRE_EVALUATOR != 'false' }}
       refs: ${{ vars.STRSPC_REFS == 'true' }}
       refs-allow-state: ${{ vars.STRSPC_REFS_ALLOW_STATE || 'D' }}
       refs-exclude: ${{ vars.STRSPC_REFS_EXCLUDE || '' }}
