@@ -1,7 +1,7 @@
 # SteerSpec configuration for SteerSpec/.github.
 # Schema: https://steerspec.dev/schemas/config/v1.json
 rules:
-  - source: github://SteerSpec/strspc-rules@v1.28.0/rules/core
+  - source: github://SteerSpec/strspc-rules@v1.29.0/rules/core
     scope: global
 
   # This repository's own rules (dev.steerspec.github realm). They govern the
@@ -10,9 +10,13 @@ rules:
   - source: ./rules/
     scope: global
 
+# Evaluated to run the platform's own tooling on itself
+# (SteerSpec/strspc-spec#80). Only the org strspc-gate, pinned at v1, gets
+# ANTHROPIC_API_KEY, so the key never reaches workflow code a pull request can
+# change and each change is evaluated once. The local ci.yml check, and the
+# gate on a fork pull request, run `strspc check --static-only` instead.
 evaluator:
-  # No AI evaluation yet: every rule is Draft, so nothing can fail on it.
-  provider: null
+  provider: claude
 
 cache:
   ttl: 24h

@@ -69,7 +69,7 @@ For each scenario, `run.sh`:
 4. Checks the run's conclusion, its jobs, the steps it names, and the line the `config` job logs:
 
    ```text
-   strspc-gate repo=… pr=… path=rules/ cli=latest core=false refs=false lint=true check=true has_key=false workflow=…
+   strspc-gate repo=… pr=… path=rules/ cli=latest core=false refs=false lint=true check=true require_eval=true release_branch=none has_key=false workflow=…
    ```
 
 5. Closes the PR and deletes the branch
@@ -81,7 +81,7 @@ part of every expectation.
 | Scenario | Proves |
 | -------- | ------ |
 | `platform` | The gated repo's variables and secrets reach the ruleset run, the reusable calls work, and `github.workflow_ref` names the source repo |
-| `defaults` | With no variables both jobs run with the defaults (fail-closed), including the lifecycle diff |
+| `defaults` | With no variables both jobs run with the defaults (fail-closed), including the lifecycle diff. The sandbox's config names `claude` and the repo has no key, so the required evaluator fails the check |
 | `bad-rule` | A rule edited without a rehash fails the gate |
 | `delete-caller` | A PR that deletes its own callers still gets the real check |
 | `noop-caller` | A PR that turns its callers into passing no-ops still gets the real check |
@@ -90,6 +90,9 @@ part of every expectation.
 | `release-unset` | Without `STRSPC_RELEASE_BRANCH`, a `develop → main` PR is diffed: the branch name alone skips nothing |
 | `refs-only` | With `STRSPC_REFS` on and `STRSPC_CHECK` off, the check job runs the citation check alone, after restoring the base's config |
 | `opt-out` | `STRSPC_LINT` and `STRSPC_CHECK` set to `false` ungate the repo. This one is documented, not fixed |
+
+`release-diff` and `release-unset` set `STRSPC_REQUIRE_EVALUATOR=false`, so the keyless sandbox
+passes static-only. `release-unset` also asserts that the strict step is skipped.
 
 `platform` stores a dummy `ANTHROPIC_API_KEY` secret to prove that secrets arrive, and skips the check
 job so nothing calls the evaluator. The harness deletes the secret afterwards.

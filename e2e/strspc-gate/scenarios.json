@@ -29,23 +29,24 @@
     },
     {
       "name": "defaults",
-      "description": "No variables: both jobs run with the defaults (fail-closed), and the lifecycle diff runs.",
+      "description": "No variables: both jobs run with the defaults (fail-closed) and the lifecycle diff runs. The sandbox's config names the claude evaluator and the repo has no key, so the required evaluator fails the check job.",
       "profile": {},
       "changes": [
         "touch"
       ],
       "expect": {
-        "run": "success",
+        "run": "failure",
         "jobs": {
           "config": "success",
           "rules": "success",
-          "check": "success"
+          "check": "failure"
         },
         "line": [
           "path=rules/ ",
           "cli=latest ",
           "lint=true ",
           "check=true ",
+          "require_eval=true ",
           "has_key=false ",
           "release_branch=none "
         ],
@@ -54,6 +55,11 @@
             "job": "rules / lint",
             "step": "Diff rules (pull_request)",
             "conclusion": "success"
+          },
+          {
+            "job": "check / check",
+            "step": "Require the evaluator",
+            "conclusion": "failure"
           }
         ]
       }
@@ -156,7 +162,8 @@
       "name": "release-diff",
       "description": "With STRSPC_RELEASE_BRANCH=develop, a same-repo develop -> main PR skips only the lifecycle diff.",
       "profile": {
-        "STRSPC_RELEASE_BRANCH": "develop"
+        "STRSPC_RELEASE_BRANCH": "develop",
+        "STRSPC_REQUIRE_EVALUATOR": "false"
       },
       "head": "develop",
       "changes": [
@@ -182,7 +189,9 @@
     {
       "name": "release-unset",
       "description": "Without STRSPC_RELEASE_BRANCH, a develop -> main PR is diffed like any other: the branch name alone skips nothing.",
-      "profile": {},
+      "profile": {
+        "STRSPC_REQUIRE_EVALUATOR": "false"
+      },
       "head": "develop",
       "changes": [
         "touch"
@@ -193,13 +202,19 @@
           "rules": "success"
         },
         "line": [
-          "release_branch=none "
+          "release_branch=none ",
+          "require_eval=false "
         ],
         "steps": [
           {
             "job": "rules / lint",
             "step": "Diff rules (pull_request)",
             "conclusion": "success"
+          },
+          {
+            "job": "check / check",
+            "step": "Require the evaluator",
+            "conclusion": "skipped"
           }
         ]
       }
