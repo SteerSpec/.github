@@ -6,9 +6,9 @@
     "description": "strspc-required.yml, the entrypoint an organization ruleset requires so a pull request cannot weaken the strspc checks that judge it."
   },
   "rule_set": {
-    "version": "0.1.5",
-    "timestamp": "2026-11-29T20:58:31Z",
-    "hash": "blake3:07c965cd50333da3fcc03b248ccb0cc1fbb5ca496c78182fe88606684608ae3a"
+    "version": "0.1.6",
+    "timestamp": "2026-12-02T08:41:08Z",
+    "hash": "blake3:2d7fe65266888603ca7a152b60933bf4be3ec8437d692774e33b4ecbebba2e71"
   },
   "rules": [
     {
@@ -54,6 +54,15 @@
       "body": "The gate MUST skip the lifecycle diff only on a same-repository pull request from `STRSPC_RELEASE_BRANCH` into `main`.",
       "added_by": "github:pleberre",
       "added_at": "2026-11-29",
+      "supersedes": null
+    },
+    {
+      "id": "REQGATE-006",
+      "revision": 0,
+      "state": "D",
+      "body": "The gate MUST fail the check job when the base's config names an evaluator and a same-repository pull request gets no `ANTHROPIC_API_KEY`, unless `STRSPC_REQUIRE_EVALUATOR` is `false`.",
+      "added_by": "github:pleberre",
+      "added_at": "2026-12-02",
       "supersedes": null
     }
   ],

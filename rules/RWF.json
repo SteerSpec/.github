@@ -6,9 +6,9 @@
     "description": "The reusable workflows other SteerSpec repositories call: strspc-lint.yml, strspc-check.yml and strspc-deps-bump.yml."
   },
   "rule_set": {
-    "version": "0.1.7",
-    "timestamp": "2026-11-29T21:17:25Z",
-    "hash": "blake3:64a518f41e664e13266b4651fd4f36650f1a75c1f41e17e2ad502abcda54d51f"
+    "version": "0.1.8",
+    "timestamp": "2026-12-02T08:41:08Z",
+    "hash": "blake3:e4357ef2613cf616b15204afc7c88b2935cb71ecdbabad6f389b7770e53a808c"
   },
   "rules": [
     {
@@ -49,9 +49,9 @@
     },
     {
       "id": "RWF-005",
-      "revision": 0,
+      "revision": 1,
       "state": "D",
-      "body": "`strspc-check.yml` MUST run `strspc check --static-only` instead of failing when the caller passes no `ANTHROPIC_API_KEY`.",
+      "body": "`strspc-check.yml` MUST run `strspc check --static-only` instead of failing when the caller passes no `ANTHROPIC_API_KEY`, unless the caller sets `require-evaluator` and the config names an evaluator.",
       "added_by": "github:pleberre",
       "added_at": "2026-11-29",
       "supersedes": null
