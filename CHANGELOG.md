@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.7.1](https://github.com/SteerSpec/.github/compare/v1.7.0...v1.7.1) (2026-12-03)
+
+
+### Bug Fixes
+
+* **rules:** exempt a Dependabot pull request from REQGATE-006 ([#61](https://github.com/SteerSpec/.github/issues/61)) ([5c58832](https://github.com/SteerSpec/.github/commit/5c58832b05a8f2508d46ee2f23ba3fc303bd5e00))
+
 ## [1.7.0](https://github.com/SteerSpec/.github/compare/v1.6.0...v1.7.0) (2026-12-03)
 
 
