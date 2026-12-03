@@ -382,8 +382,16 @@ jobs:
           HAS_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' && !inputs.static-only }}
           FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
           # GitHub gives a run Dependabot triggers its Dependabot secrets only,
-          # never the repository's Actions secrets.
-          DEPENDABOT: ${{ github.actor == 'dependabot[bot]' }}
+          # never the repository's Actions secrets. The actor alone is not
+          # trusted: only a same-repository pull request that Dependabot opened,
+          # on an event Dependabot itself triggered, is let through static-only.
+          # A push by anyone else to its branch has that person as actor, gets
+          # the secrets, and is evaluated.
+          DEPENDABOT: >-
+            ${{ github.event_name == 'pull_request'
+            && github.actor == 'dependabot[bot]'
+            && github.event.pull_request.user.login == 'dependabot[bot]'
+            && github.event.pull_request.head.repo.full_name == github.repository }}
         run: |
           provider=""
           if [ -f .strspc/config.yaml ]; then
