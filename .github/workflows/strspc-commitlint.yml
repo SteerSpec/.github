@@ -1,0 +1,57 @@
+name: strspc commitlint
+
+# Reusable workflow: lint the commit messages of a pull request against the
+# caller's commitlint config.
+#
+# Caller:
+#
+#   jobs:
+#     lint-commits:
+#       uses: SteerSpec/.github/.github/workflows/strspc-commitlint.yml@main
+#       permissions:
+#         contents: read
+#         # Needed to list the PR's commits in a private repository.
+#         pull-requests: read
+#
+# A pull request Dependabot opened is skipped: its commit bodies carry
+# release notes and links longer than body-max-line-length, and the PR title
+# is still linted by the caller's pr-title check. Only a same-repository PR
+# that Dependabot opened, on an event Dependabot itself triggered, is
+# skipped; a push to its branch by anyone else is linted.
+#
+# Other events (push) are skipped too, since only a pull request has a
+# commit range to lint.
+
+on:
+  workflow_call:
+    inputs:
+      config-file:
+        description: Path of the commitlint config in the caller's repository.
+        type: string
+        required: false
+        default: .commitlintrc.yml
+
+permissions:
+  contents: read
+
+jobs:
+  commitlint:
+    if: >-
+      github.event_name == 'pull_request'
+      && !(
+        github.actor == 'dependabot[bot]'
+        && github.event.pull_request.user.login == 'dependabot[bot]'
+        && github.event.pull_request.head.repo.full_name == github.repository
+      )
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8  # v5.0.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: wagoid/commitlint-github-action@b948419dd99f3fd78a6548d48f94e3df7f6bf3ed  # v6.2.1
+        with:
+          configFile: ${{ inputs.config-file }}
