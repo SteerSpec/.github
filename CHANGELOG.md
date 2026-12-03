@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.7.0](https://github.com/SteerSpec/.github/compare/v1.6.0...v1.7.0) (2026-12-03)
+
+
+### Features
+
+* add a reusable commitlint workflow that skips Dependabot PRs ([#57](https://github.com/SteerSpec/.github/issues/57)) ([4a995d3](https://github.com/SteerSpec/.github/commit/4a995d396dc1a1abb5459e93825ef9de51860b6e))
+
+
+### Bug Fixes
+
+* **strspc-check:** run static-only with a warning on a Dependabot run ([#56](https://github.com/SteerSpec/.github/issues/56)) ([02c9a13](https://github.com/SteerSpec/.github/commit/02c9a131df06ffd12ba39026101d240889511c23))
+
 ## [1.6.0](https://github.com/SteerSpec/.github/compare/v1.5.0...v1.6.0) (2026-12-02)
 
 
