@@ -27,6 +27,7 @@ visit [steerspec.dev](https://steerspec.dev).
 | [`SECURITY.md`](SECURITY.md) | How to report a vulnerability |
 | [`LICENSE`](LICENSE) | Apache 2.0 |
 | [`.github/workflows/`](.github/workflows) | CI: markdown lint, link integrity, SteerSpec checks, PR auto-approve, release sync-back |
+| [`.github/workflows/strspc-commitlint.yml`](.github/workflows/strspc-commitlint.yml) | Reusable commit-message lint for pull requests, against the caller's commitlint config; skips Dependabot PRs |
 | [`.github/workflows/strspc-required.yml`](.github/workflows/strspc-required.yml) | The SteerSpec checks as a trusted gate, required by an org ruleset so a PR can't rewrite them |
 | [`e2e/strspc-gate/`](e2e/strspc-gate) | End-to-end tests of that gate in a testbed org |
 | [`rules/`](rules) | The `dev.steerspec.github` realm: rules for the reusable workflows (`RWF`) and the gate (`REQGATE`) |
