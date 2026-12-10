@@ -10,6 +10,7 @@ name: strspc check
 #       uses: SteerSpec/.github/.github/workflows/strspc-check.yml@main
 #       secrets:
 #         ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+#         JEV_API_KEY: ${{ secrets.JEV_API_KEY }}  # only with evaluator.triage
 #
 # Without ANTHROPIC_API_KEY the job resolves the rule sources and runs the
 # structural checks only (`strspc check --static-only`), so a repository
@@ -21,6 +22,11 @@ name: strspc check
 # names an evaluator, instead of silently running static-only. A fork PR, and
 # a run Dependabot triggers, get no Actions secrets, so there it only warns.
 # The job summary says which mode ran.
+#
+# JEV_API_KEY is read only when the config sets `evaluator.triage` (Jev in
+# front of Claude, strspc-manager 1.70.0). It reaches the evaluating step
+# alone, and only when ANTHROPIC_API_KEY is set: triage needs the provider
+# behind it. A config with triage and no JEV_API_KEY makes strspc exit 3.
 #
 # Exit codes: 1 (violations), 2 (configuration or source resolution) and
 # 3 (evaluator unavailable) all fail the job.
@@ -149,6 +155,11 @@ on:
     secrets:
       ANTHROPIC_API_KEY:
         description: Enables the Claude evaluator; omitted means static checks only.
+        required: false
+      JEV_API_KEY:
+        description: >
+          Enables Jev triage in front of the Claude evaluator when the config
+          sets evaluator.triage; read only then.
         required: false
       STRSPC_GITHUB_TOKEN:
         description: >
@@ -463,6 +474,7 @@ jobs:
           REF: ${{ steps.target.outputs.ref }}
           FORMAT: ${{ inputs.format }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          JEV_API_KEY: ${{ secrets.JEV_API_KEY }}
           GITHUB_TOKEN: ${{ secrets.STRSPC_GITHUB_TOKEN || github.token }}
           GH_TOKEN: ${{ github.token }}
           STRSPC_TOKEN_OWNERS: ${{ vars.STRSPC_TOKEN_OWNERS }}
