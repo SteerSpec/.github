@@ -74,7 +74,8 @@ name: strspc required
 # evaluator, a same-repository PR without ANTHROPIC_API_KEY fails the check
 # job instead of passing static-only, so AI evaluation can't silently stop.
 # A fork PR, or a PR Dependabot opened or updated, gets no Actions secrets, so
-# its check runs static-only with a warning.
+# its check runs static-only with a warning. JEV_API_KEY is passed on too, for
+# a config that sets evaluator.triage.
 #
 # `on:` filters are ignored for ruleset workflows: they run on pull_request
 # opened, synchronize and reopened. They never run for a PR opened with the
@@ -155,4 +156,5 @@ jobs:
       trusted-realm: ${{ vars.STRSPC_LINT != 'false' && (vars.STRSPC_RULES_PATH || 'rules/') || '' }}
     secrets:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      JEV_API_KEY: ${{ secrets.JEV_API_KEY }}
       STRSPC_GITHUB_TOKEN: ${{ secrets.STRSPC_GITHUB_TOKEN }}
