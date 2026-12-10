@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.8.0](https://github.com/SteerSpec/.github/compare/v1.7.1...v1.8.0) (2026-12-10)
+
+
+### Features
+
+* **strspc-check:** pass JEV_API_KEY to the evaluating step for evaluator.triage ([94faa53](https://github.com/SteerSpec/.github/commit/94faa539072f809489dded1754d23fd559e5da41))
+
+
+### Workflows
+
+* sync auto-approve caller to v1.14.0 ([#65](https://github.com/SteerSpec/.github/issues/65)) ([f9c1563](https://github.com/SteerSpec/.github/commit/f9c15631bf24d9f2d679ae657a517e3cc2c17215))
+
 ## [1.7.1](https://github.com/SteerSpec/.github/compare/v1.7.0...v1.7.1) (2026-12-03)
 
 
