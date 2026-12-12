@@ -9,14 +9,18 @@ name: strspc check
 #     check:
 #       uses: SteerSpec/.github/.github/workflows/strspc-check.yml@main
 #       secrets:
-#         ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+#         ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}  # evaluator.provider: claude
+#         OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}  # evaluator.provider: openai
 #         JEV_API_KEY: ${{ secrets.JEV_API_KEY }}  # only with evaluator.triage
 #
-# Without ANTHROPIC_API_KEY the job resolves the rule sources and runs the
-# structural checks only (`strspc check --static-only`), so a repository
-# can adopt the workflow before it has an evaluator key. With the key, a
-# pull_request event evaluates the PR diff, a push the diff since the
-# previous commit, and anything else the diff against `base`.
+# The provider's key is the one the config's `evaluator.provider` reads:
+# OPENAI_API_KEY for `openai` (experimental), ANTHROPIC_API_KEY for `claude`
+# and for any other value. Without the provider's key the job resolves the
+# rule sources and runs the structural checks only (`strspc check
+# --static-only`), so a repository can adopt the workflow before it has an
+# evaluator key. With the key, a pull_request event evaluates the PR diff, a
+# push the diff since the previous commit, and anything else the diff against
+# `base`.
 #
 # `require-evaluator: true` makes a missing key fail the job when the config
 # names an evaluator, instead of silently running static-only. A fork PR, and
@@ -24,9 +28,10 @@ name: strspc check
 # The job summary says which mode ran.
 #
 # JEV_API_KEY is read only when the config sets `evaluator.triage` (Jev in
-# front of Claude, strspc-manager 1.70.0). It reaches the evaluating step
-# alone, and only when ANTHROPIC_API_KEY is set: triage needs the provider
-# behind it. A config with triage and no JEV_API_KEY makes strspc exit 3.
+# front of the provider, strspc-manager 1.70.0). It reaches the evaluating
+# step alone, and only when the provider's key is set: triage needs the
+# provider behind it. A config with triage and no JEV_API_KEY makes strspc
+# exit 3.
 #
 # Exit codes: 1 (violations), 2 (configuration or source resolution) and
 # 3 (evaluator unavailable) all fail the job.
@@ -37,7 +42,7 @@ name: strspc check
 # trust, require strspc-required.yml through an organization ruleset `workflows`
 # rule; its header has the setup. `pull_request_target` is not supported: it
 # checks out the base, so it would check the wrong tree, and checking out the
-# head instead would hand ANTHROPIC_API_KEY and STRSPC_GITHUB_TOKEN to a fork
+# head instead would hand the evaluator keys and STRSPC_GITHUB_TOKEN to a fork
 # PR's input.
 #
 # By default .strspc/config.yaml comes from the PR, and the config is untrusted
@@ -93,8 +98,9 @@ on:
         default: false
       require-evaluator:
         description: >
-          Fail when .strspc/config.yaml names an evaluator but no
-          ANTHROPIC_API_KEY is available, instead of running static-only.
+          Fail when .strspc/config.yaml names an evaluator but the
+          provider's key (ANTHROPIC_API_KEY, or OPENAI_API_KEY for openai)
+          is unavailable, instead of running static-only.
           A fork pull request or a Dependabot run, which gets no Actions
           secrets, only warns.
         type: boolean
@@ -154,12 +160,19 @@ on:
         default: false
     secrets:
       ANTHROPIC_API_KEY:
-        description: Enables the Claude evaluator; omitted means static checks only.
+        description: >
+          Enables the Claude evaluator (evaluator.provider: claude); without
+          the provider's key, static checks only.
+        required: false
+      OPENAI_API_KEY:
+        description: >
+          Enables the experimental openai evaluator (evaluator.provider:
+          openai); without the provider's key, static checks only.
         required: false
       JEV_API_KEY:
         description: >
-          Enables Jev triage in front of the Claude evaluator when the config
-          sets evaluator.triage; read only then.
+          Enables Jev triage in front of the evaluator's provider when the
+          config sets evaluator.triage; read only then.
         required: false
       STRSPC_GITHUB_TOKEN:
         description: >
@@ -383,14 +396,18 @@ jobs:
             strspc-${{ github.repository }}-
 
       # secrets.* cannot be used in `if:` and a job-level env would hand the
-      # key to every step; only a boolean leaves this step. The provider is
-      # read from the config the check will use (the base's, with
-      # config-from-base), and anything but a plain name is reported as
-      # 'invalid' so the value can't inject outputs.
+      # key to every step; only booleans reach this step, and only a boolean
+      # and a fixed key name leave it. The provider is read from the config
+      # the check will use (the base's, with config-from-base), and anything
+      # but a plain name is reported as 'invalid' so the value can't inject
+      # outputs. The provider picks the key: openai reads OPENAI_API_KEY,
+      # anything else ANTHROPIC_API_KEY.
       - name: Detect evaluator key
         id: key
         env:
-          HAS_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' && !inputs.static-only }}
+          HAS_ANTHROPIC_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
+          HAS_OPENAI_KEY: ${{ secrets.OPENAI_API_KEY != '' }}
+          STATIC_ONLY: ${{ inputs.static-only }}
           FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
           # GitHub gives a run Dependabot triggers its Dependabot secrets only,
           # never the repository's Actions secrets. The actor alone is not
@@ -413,7 +430,12 @@ jobs:
             ""|null|static|static-only) provider=null ;;
             *[!a-z0-9._-]*) provider=invalid ;;
           esac
-          printf 'has_key=%s\nprovider=%s\nfork=%s\ndependabot=%s\n' "$HAS_KEY" "$provider" "$FORK" "$DEPENDABOT" >> "$GITHUB_OUTPUT"
+          case "$provider" in
+            openai) key_name=OPENAI_API_KEY; has_key=$HAS_OPENAI_KEY ;;
+            *) key_name=ANTHROPIC_API_KEY; has_key=$HAS_ANTHROPIC_KEY ;;
+          esac
+          [ "$STATIC_ONLY" = "true" ] && has_key=false
+          printf 'has_key=%s\nkey_name=%s\nprovider=%s\nfork=%s\ndependabot=%s\n' "$has_key" "$key_name" "$provider" "$FORK" "$DEPENDABOT" >> "$GITHUB_OUTPUT"
 
       # A config that names an evaluator, run without its key, would pass
       # static-only and look like an evaluated change.
@@ -423,18 +445,19 @@ jobs:
           && steps.key.outputs.has_key != 'true' && steps.key.outputs.provider != 'null'
         env:
           PROVIDER: ${{ steps.key.outputs.provider }}
+          KEY_NAME: ${{ steps.key.outputs.key_name }}
           FORK: ${{ steps.key.outputs.fork }}
           DEPENDABOT: ${{ steps.key.outputs.dependabot }}
         run: |
           if [ "$FORK" = "true" ]; then
-            echo "::warning::evaluator.provider is '$PROVIDER', but a fork pull request gets no ANTHROPIC_API_KEY, so this run is static-only"
+            echo "::warning::evaluator.provider is '$PROVIDER', but a fork pull request gets no $KEY_NAME, so this run is static-only"
             exit 0
           fi
           if [ "$DEPENDABOT" = "true" ]; then
-            echo "::warning::evaluator.provider is '$PROVIDER', but a Dependabot run gets no ANTHROPIC_API_KEY, so this run is static-only"
+            echo "::warning::evaluator.provider is '$PROVIDER', but a Dependabot run gets no $KEY_NAME, so this run is static-only"
             exit 0
           fi
-          echo "::error::evaluator.provider is '$PROVIDER', but ANTHROPIC_API_KEY is unavailable, so the change would get static checks only. Make the secret available to this repository, or set evaluator.provider: null to run static-only on purpose."
+          echo "::error::evaluator.provider is '$PROVIDER', but $KEY_NAME is unavailable, so the change would get static checks only. Make the secret available to this repository, or set evaluator.provider: null to run static-only on purpose."
           exit 1
 
       - name: Resolve diff target
@@ -466,7 +489,7 @@ jobs:
           fi
           printf 'mode=%s\nref=%s\n' "$mode" "$ref" >> "$GITHUB_OUTPUT"
 
-      - name: Check code changes (Claude)
+      - name: Check code changes (evaluated)
         if: inputs.check && steps.key.outputs.has_key == 'true'
         run: strspc check "--$MODE" "$REF" --format "$FORMAT"
         env:
@@ -474,6 +497,7 @@ jobs:
           REF: ${{ steps.target.outputs.ref }}
           FORMAT: ${{ inputs.format }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           JEV_API_KEY: ${{ secrets.JEV_API_KEY }}
           GITHUB_TOKEN: ${{ secrets.STRSPC_GITHUB_TOKEN || github.token }}
           GH_TOKEN: ${{ github.token }}
@@ -508,6 +532,7 @@ jobs:
         if: always() && inputs.check
         env:
           HAS_KEY: ${{ steps.key.outputs.has_key }}
+          KEY_NAME: ${{ steps.key.outputs.key_name }}
           PROVIDER: ${{ steps.key.outputs.provider }}
           FORK: ${{ steps.key.outputs.fork }}
           DEPENDABOT: ${{ steps.key.outputs.dependabot }}
@@ -518,7 +543,7 @@ jobs:
           elif [ "$HAS_KEY" = "true" ]; then mode="evaluated with $PROVIDER"
           elif [ "$FORK" = "true" ]; then mode="static-only (fork pull request: no secrets)"
           elif [ "$DEPENDABOT" = "true" ]; then mode="static-only (Dependabot run: no Actions secrets)"
-          else mode="static-only (ANTHROPIC_API_KEY unavailable)"
+          else mode="static-only (${KEY_NAME:-ANTHROPIC_API_KEY} unavailable)"
           fi
           echo "strspc check: $mode"
           printf '### strspc check\n\n%s\n' "$mode" >> "$GITHUB_STEP_SUMMARY"
