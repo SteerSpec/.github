@@ -28,6 +28,13 @@ name: strspc check
 # alone, and only when ANTHROPIC_API_KEY is set: triage needs the provider
 # behind it. A config with triage and no JEV_API_KEY makes strspc exit 3.
 #
+# `core-version` (strspc 1.56.0 or later) runs check and refs against another
+# dev.steerspec.core release, X.Y.Z or latest, instead of the one the config
+# pins, and changes no file. It is meant for a separate, non-required job,
+# such as a scheduled or manual "latest core" canary that shows what a pin
+# bump would break. Don't set it on a required gate: `latest` ties the result
+# to upstream core releases, so a PR's result stops being reproducible.
+#
 # Exit codes: 1 (violations), 2 (configuration or source resolution) and
 # 3 (evaluator unavailable) all fail the job.
 #
@@ -69,6 +76,17 @@ on:
         type: string
         required: false
         default: latest
+      core-version:
+        description: >
+          dev.steerspec.core release (X.Y.Z or latest) that check and refs
+          use for this run instead of the one .strspc/config.yaml pins.
+          Empty uses the pinned core. Needs strspc 1.56.0 or later, and a
+          config with a github:// core source. For a non-required canary
+          job only: on a required gate, latest ties the result to upstream
+          core releases, so it stops being reproducible.
+        type: string
+        required: false
+        default: ""
       working-directory:
         description: Directory holding .strspc/config.yaml.
         type: string
@@ -189,6 +207,29 @@ jobs:
       - uses: SteerSpec/strspc-CLI/.github/actions/setup-strspc@1ce43e4484d9451083c0774a9926178889d684f2  # main, 2026-10-20 (#92)
         with:
           version: ${{ inputs.cli-version }}
+
+      # The flag exists from strspc 1.56.0; refuse early rather than let an
+      # older CLI fail on an unknown flag, or a malformed value reach it.
+      - name: Check core-version
+        if: inputs.core-version != ''
+        env:
+          CORE_VERSION: ${{ inputs.core-version }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$CORE_VERSION" =~ ^([0-9]+\.[0-9]+\.[0-9]+|latest)$ ]]; then
+            echo "::error::core-version must be X.Y.Z or latest"
+            exit 1
+          fi
+          installed=$(strspc --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n1 || true)
+          if [[ -z "$installed" ]]; then
+            echo "::error::core-version needs strspc 1.56.0 or later, and the installed strspc's version can't be read"
+            exit 1
+          fi
+          if [[ "$(printf '%s\n' 1.56.0 "$installed" | sort -V | head -n1)" != 1.56.0 ]]; then
+            echo "::error::core-version needs strspc 1.56.0 or later, but cli-version installed $installed"
+            exit 1
+          fi
+          echo "core-version: dev.steerspec.core $CORE_VERSION instead of the pinned core"
 
       # The config and every local rule source it names come from the base, so
       # the PR's code is judged by rules already merged. Without the sources,
@@ -468,8 +509,12 @@ jobs:
 
       - name: Check code changes (Claude)
         if: inputs.check && steps.key.outputs.has_key == 'true'
-        run: strspc check "--$MODE" "$REF" --format "$FORMAT"
+        run: |
+          set -- "--$MODE" "$REF" --format "$FORMAT"
+          [ -n "$CORE_VERSION" ] && set -- "$@" --core-version "$CORE_VERSION"
+          strspc check "$@"
         env:
+          CORE_VERSION: ${{ inputs.core-version }}
           MODE: ${{ steps.target.outputs.mode }}
           REF: ${{ steps.target.outputs.ref }}
           FORMAT: ${{ inputs.format }}
@@ -481,8 +526,12 @@ jobs:
 
       - name: Check rules (static only)
         if: inputs.check && steps.key.outputs.has_key != 'true'
-        run: strspc check "--$MODE" "$REF" --static-only --format "$FORMAT"
+        run: |
+          set -- "--$MODE" "$REF" --static-only --format "$FORMAT"
+          [ -n "$CORE_VERSION" ] && set -- "$@" --core-version "$CORE_VERSION"
+          strspc check "$@"
         env:
+          CORE_VERSION: ${{ inputs.core-version }}
           MODE: ${{ steps.target.outputs.mode }}
           REF: ${{ steps.target.outputs.ref }}
           FORMAT: ${{ inputs.format }}
@@ -497,8 +546,10 @@ jobs:
           [ "$ALLOW_STATE" = "none" ] && ALLOW_STATE=""
           [ -n "$ALLOW_STATE" ] && set -- "$@" --allow-state "$ALLOW_STATE"
           [ -n "$EXCLUDE" ] && set -- "$@" --exclude "$EXCLUDE"
+          [ -n "$CORE_VERSION" ] && set -- "$@" --core-version "$CORE_VERSION"
           strspc refs "$@"
         env:
+          CORE_VERSION: ${{ inputs.core-version }}
           ALLOW_STATE: ${{ inputs.refs-allow-state }}
           EXCLUDE: ${{ inputs.refs-exclude }}
           GITHUB_TOKEN: ${{ secrets.STRSPC_GITHUB_TOKEN || github.token }}
@@ -512,6 +563,7 @@ jobs:
           FORK: ${{ steps.key.outputs.fork }}
           DEPENDABOT: ${{ steps.key.outputs.dependabot }}
           STATIC_ONLY: ${{ inputs.static-only }}
+          CORE_VERSION: ${{ inputs.core-version }}
         run: |
           if [ "$STATIC_ONLY" = "true" ]; then mode="static-only (static-only input)"
           elif [ "$PROVIDER" = "null" ]; then mode="static-only (evaluator.provider: null)"
@@ -520,5 +572,6 @@ jobs:
           elif [ "$DEPENDABOT" = "true" ]; then mode="static-only (Dependabot run: no Actions secrets)"
           else mode="static-only (ANTHROPIC_API_KEY unavailable)"
           fi
+          [ -z "$CORE_VERSION" ] || mode="$mode, core $CORE_VERSION instead of the pinned core"
           echo "strspc check: $mode"
           printf '### strspc check\n\n%s\n' "$mode" >> "$GITHUB_STEP_SUMMARY"
