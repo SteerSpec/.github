@@ -69,7 +69,7 @@ For each scenario, `run.sh`:
 4. Checks the run's conclusion, its jobs, the steps it names, and the line the `config` job logs:
 
    ```text
-   strspc-gate repo=… pr=… path=rules/ cli=latest core=false refs=false lint=true check=true require_eval=true release_branch=none has_key=false workflow=…
+   strspc-gate repo=… pr=… path=rules/ cli=latest core=false refs=false lint=true check=true require_eval=true release_branch=none has_anthropic_key=false has_openai_key=false workflow=…
    ```
 
 5. Closes the PR and deletes the branch
