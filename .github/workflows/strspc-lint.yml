@@ -28,6 +28,16 @@ name: strspc lint
 # 'none' (for a repository variable, which can't be empty), allows none. `refs-exclude` lists the globs the check skips, such as test fixtures
 # that cite rules of no real Realm.
 #
+# `core-version` (strspc 1.56.0 or later) runs lint and refs against another
+# dev.steerspec.core release, X.Y.Z or latest, instead of the one realm.json
+# and the config pin, and changes no file. `strspc realm validate` and
+# `strspc diff` take no such flag and keep the pinned core. It can't be
+# combined with `core: true`, which validates against the realm's own
+# _schema/. It is meant for a separate, non-required job, such as a scheduled
+# or manual "latest core" canary that shows what a pin bump would break. Don't
+# set it on a required gate: `latest` ties the result to upstream core
+# releases, so a PR's result stops being reproducible.
+#
 # Trusted mode: a caller in the repository itself runs on `pull_request` from
 # the PR's head, so the PR it checks can rewrite or delete it. It catches honest
 # mistakes but is not a gate. For a gate a required check or an approval bot can
@@ -66,6 +76,17 @@ on:
         type: boolean
         required: false
         default: false
+      core-version:
+        description: >
+          dev.steerspec.core release (X.Y.Z or latest) that lint and refs
+          use for this run instead of the pinned one; realm validate and
+          diff keep the pin. Empty uses the pinned core. Needs strspc 1.56.0
+          or later, and can't be combined with core. For a non-required
+          canary job only: on a required gate, latest ties the result to
+          upstream core releases, so it stops being reproducible.
+        type: string
+        required: false
+        default: ''
       refs:
         description: Validate rule citations in Markdown files.
         type: boolean
@@ -112,6 +133,33 @@ jobs:
         with:
           version: ${{ inputs.cli-version }}
 
+      # The flag exists from strspc 1.56.0; refuse early rather than let an
+      # older CLI fail on an unknown flag, or a malformed value reach it.
+      - name: Check core-version
+        if: inputs.core-version != ''
+        env:
+          CORE_VERSION: ${{ inputs.core-version }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$CORE_VERSION" =~ ^([0-9]+\.[0-9]+\.[0-9]+|latest)$ ]]; then
+            echo "::error::core-version must be X.Y.Z or latest"
+            exit 1
+          fi
+          if [[ "$CORE" == "true" ]]; then
+            echo "::error::core-version can't be combined with core: the core realm validates against its own _schema/"
+            exit 1
+          fi
+          installed=$(strspc --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n1 || true)
+          if [[ -z "$installed" ]]; then
+            echo "::error::core-version needs strspc 1.56.0 or later, and the installed strspc's version can't be read"
+            exit 1
+          fi
+          if [[ "$(printf '%s\n' 1.56.0 "$installed" | sort -V | head -n1)" != 1.56.0 ]]; then
+            echo "::error::core-version needs strspc 1.56.0 or later, but cli-version installed $installed"
+            exit 1
+          fi
+          echo "core-version: lint and refs use dev.steerspec.core $CORE_VERSION instead of the pinned core"
+
       - name: Validate realm
         run: |
           set -- "$RULES_PATH" --recursive
@@ -126,7 +174,10 @@ jobs:
           set -- "$RULES_PATH"
           [ "$STRICT" = "true" ] && set -- "$@" --strict
           [ "$CORE" = "true" ] && set -- "$@" --core
+          [ -n "$CORE_VERSION" ] && set -- "$@" --core-version "$CORE_VERSION"
           strspc lint "$@"
+        env:
+          CORE_VERSION: ${{ inputs.core-version }}
 
       - name: Check rule citations
         if: inputs.refs
@@ -136,8 +187,10 @@ jobs:
           [ "$ALLOW_STATE" = "none" ] && ALLOW_STATE=""
           [ -n "$ALLOW_STATE" ] && set -- "$@" --allow-state "$ALLOW_STATE"
           [ -n "$EXCLUDE" ] && set -- "$@" --exclude "$EXCLUDE"
+          [ -n "$CORE_VERSION" ] && set -- "$@" --core-version "$CORE_VERSION"
           strspc refs "$@"
         env:
+          CORE_VERSION: ${{ inputs.core-version }}
           ALLOW_STATE: ${{ inputs.refs-allow-state }}
           EXCLUDE: ${{ inputs.refs-exclude }}
           GITHUB_TOKEN: ${{ secrets.STRSPC_GITHUB_TOKEN || github.token }}
