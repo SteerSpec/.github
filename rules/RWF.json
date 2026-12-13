@@ -6,9 +6,9 @@
     "description": "The reusable workflows other SteerSpec repositories call: strspc-lint.yml, strspc-check.yml and strspc-deps-bump.yml."
   },
   "rule_set": {
-    "version": "0.1.8",
-    "timestamp": "2026-12-02T08:41:08Z",
-    "hash": "blake3:e4357ef2613cf616b15204afc7c88b2935cb71ecdbabad6f389b7770e53a808c"
+    "version": "0.1.9",
+    "timestamp": "2026-12-13T08:22:17Z",
+    "hash": "blake3:c26e488854a00fc46ccb39e75c43b2a8e1cff40404d5ad2c720fdb2be56d2d6f"
   },
   "rules": [
     {
@@ -49,9 +49,9 @@
     },
     {
       "id": "RWF-005",
-      "revision": 1,
+      "revision": 2,
       "state": "D",
-      "body": "`strspc-check.yml` MUST run `strspc check --static-only` instead of failing when the caller passes no `ANTHROPIC_API_KEY`, unless the caller sets `require-evaluator` and the config names an evaluator.",
+      "body": "`strspc-check.yml` MUST run `strspc check --static-only` instead of failing when the caller passes no key for the provider the config names (`OPENAI_API_KEY` for `openai`, `ANTHROPIC_API_KEY` otherwise), unless the caller sets `require-evaluator` and the config names an evaluator.",
       "added_by": "github:pleberre",
       "added_at": "2026-11-29",
       "supersedes": null
