@@ -5,9 +5,9 @@ name: CI
 # check runs, deliberately, so an approval always rests on evidence.
 #
 # The markdown is linted and its links checked, since profile/README.md is what
-# renders on the organization page. The workflows are covered by actionlint
-# and by the repository's own realm (rules/), which the rules and check jobs
-# validate.
+# renders on the organization page. The workflows are covered by actionlint,
+# by tests/ (scripts that run workflow steps over a table of cases), and by the
+# repository's own realm (rules/), which the rules and check jobs validate.
 
 on:
   push:
@@ -30,6 +30,12 @@ jobs:
         # The reusable strspc workflows are consumed from this repository,
         # so a syntax error here breaks every caller's CI at once.
         uses: raven-actions/actionlint@3d39aea434753780c3b3d4a1a31c854b4dbf49d7  # v2.2.0
+
+      - name: strspc-check key selection
+        # Runs the Detect, Require and Summarize steps of strspc-check.yml
+        # for each provider and set of secrets: the wrong key would silently
+        # skip AI evaluation, or enforce a key the provider doesn't read.
+        run: tests/strspc-check-keys.sh
 
       - name: markdownlint
         # Pinned: this is a required gate, so a markdownlint release that added
