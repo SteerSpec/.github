@@ -6,9 +6,9 @@
     "description": "strspc-required.yml, the entrypoint an organization ruleset requires so a pull request cannot weaken the strspc checks that judge it."
   },
   "rule_set": {
-    "version": "0.1.7",
-    "timestamp": "2026-12-03T09:11:48Z",
-    "hash": "blake3:537c1ce2efcd69b3fe782548ff7865979872d4c55ba1a11533553c141a776ffc"
+    "version": "0.1.8",
+    "timestamp": "2026-12-13T08:22:18Z",
+    "hash": "blake3:0290d91f125c60c7188054812dde0cdca402a14a1d412efaabdd35f654b32be0"
   },
   "rules": [
     {
@@ -58,9 +58,9 @@
     },
     {
       "id": "REQGATE-006",
-      "revision": 1,
+      "revision": 2,
       "state": "D",
-      "body": "The gate MUST fail the check job when the base's config names an evaluator and a same-repository pull request gets no `ANTHROPIC_API_KEY`, unless `STRSPC_REQUIRE_EVALUATOR` is `false` or Dependabot opened the pull request and triggered the run.",
+      "body": "The gate MUST fail the check job when the base's config names an evaluator and a same-repository pull request gets no key for that evaluator's provider (`OPENAI_API_KEY` for `openai`, `ANTHROPIC_API_KEY` otherwise), unless `STRSPC_REQUIRE_EVALUATOR` is `false` or Dependabot opened the pull request and triggered the run.",
       "added_by": "github:pleberre",
       "added_at": "2026-12-02",
       "supersedes": null
