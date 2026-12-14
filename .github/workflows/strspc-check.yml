@@ -14,8 +14,8 @@ name: strspc check
 #         JEV_API_KEY: ${{ secrets.JEV_API_KEY }}  # only with evaluator.triage
 #
 # The provider's key is the one the config's `evaluator.provider` reads:
-# OPENAI_API_KEY for `openai` (experimental), ANTHROPIC_API_KEY for `claude`
-# and for any other value. Without the provider's key the job resolves the
+# OPENAI_API_KEY for `openai` (experimental, strspc 1.57.0 or later),
+# ANTHROPIC_API_KEY for `claude` and for any other value. Without the provider's key the job resolves the
 # rule sources and runs the structural checks only (`strspc check
 # --static-only`), so a repository can adopt the workflow before it has an
 # evaluator key. With the key, a pull_request event evaluates the PR diff, a
@@ -167,7 +167,8 @@ on:
       OPENAI_API_KEY:
         description: >
           Enables the experimental openai evaluator (evaluator.provider:
-          openai); without the provider's key, static checks only.
+          openai, strspc 1.57.0 or later); without the provider's key,
+          static checks only.
         required: false
       JEV_API_KEY:
         description: >
