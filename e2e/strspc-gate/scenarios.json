@@ -22,7 +22,7 @@
         "line": [
           "cli={cli} ",
           "check=false ",
-          "has_key=true ",
+          "has_anthropic_key=true ",
           "workflow={src}/.github/workflows/strspc-required.yml@"
         ]
       }
@@ -47,7 +47,7 @@
           "lint=true ",
           "check=true ",
           "require_eval=true ",
-          "has_key=false ",
+          "has_anthropic_key=false ",
           "release_branch=none "
         ],
         "steps": [
