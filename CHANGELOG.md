@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.9.0](https://github.com/SteerSpec/.github/compare/v1.8.0...v1.9.0) (2026-12-14)
+
+
+### Features
+
+* add a core-version input to strspc-check and strspc-lint for a latest-core canary ([#71](https://github.com/SteerSpec/.github/issues/71)) ([1b01e87](https://github.com/SteerSpec/.github/commit/1b01e8769155aecb1bfc1b617c6bc815ad98c442))
+* **strspc-check:** pick the evaluator key from the provider, adding OPENAI_API_KEY ([#70](https://github.com/SteerSpec/.github/issues/70)) ([1320c06](https://github.com/SteerSpec/.github/commit/1320c062c71ef81b25c9f0d8b72b1666c21f2843))
+* **strspc-lint:** pass core-version to strspc realm validate ([#73](https://github.com/SteerSpec/.github/issues/73)) ([d0d7c90](https://github.com/SteerSpec/.github/commit/d0d7c905778d1e50a2ac0bf4b9bb4750c7d2e9db))
+
+
+### Bug Fixes
+
+* **rules:** name the provider's key in RWF-005 and REQGATE-006 ([#72](https://github.com/SteerSpec/.github/issues/72)) ([b7bd09f](https://github.com/SteerSpec/.github/commit/b7bd09f682ca7cf94abd30f2f0deb2a5b0f73009))
+
 ## [1.8.0](https://github.com/SteerSpec/.github/compare/v1.7.1...v1.8.0) (2026-12-10)
 
 
