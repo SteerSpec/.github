@@ -46,8 +46,11 @@ name: strspc required
 # The called workflows are pinned to @v1, like the ref the ruleset should pin:
 # only the steerspec-sync App can move v1, so they carry the same trust as this
 # file. A ruleset pinned to a SHA under test still calls @v1, which may lack
-# inputs this file passes (config-from-base, trusted-realm) until v1 moves; the e2e harness
-# (e2e/strspc-gate) rewrites both pins to the SHA.
+# inputs or secrets this file passes (config-from-base, trusted-realm,
+# OPENAI_API_KEY) until v1 moves, and GitHub then rejects the call; the e2e
+# harness (e2e/strspc-gate) rewrites both pins to the SHA. A ruleset pinned to
+# refs/tags/v1 is never affected: one release moves this file and the called
+# workflows together.
 #
 # The lifecycle diff is skipped only on a same-repository PR from
 # STRSPC_RELEASE_BRANCH into main: the org's release promotion, which aggregates
