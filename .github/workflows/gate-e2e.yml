@@ -1,0 +1,158 @@
+name: Gate e2e
+
+# Runs the e2e suite in e2e/strspc-gate against the testbed in
+# testbed-multi-org. The suite puts the commit under test's strspc-required.yml
+# and its reusable workflows in front of a sandbox realm, then opens a PR per
+# scenario and checks what the ruleset's required run did.
+#
+# It runs only before a release and on demand:
+#   - on a promotion PR, develop into main: the release candidate;
+#   - on dispatch, to check a branch, optionally with only some scenarios.
+# Not on release-please's PRs into main: their code is main's, which the
+# promotion already tested. There the job's if: skips it, and GitHub counts a
+# skipped job as passing, so this can become a required check on main. The
+# testbed's pr-copilot ruleset reviews every sandbox PR, so a full run costs
+# about ten premium requests whether or not run.sh waits for the reviews.
+#
+# pull_request, not pull_request_target: this has to run the PR's own harness.
+# So a same-repo PR can read E2E_ADMIN_TOKEN by editing this file. That token is
+# a fine-grained token of the enterprise owner limited to the two testbed repos,
+# where the worst it can do is rewrite them. Fork PRs get no secrets, and the
+# job's if: skips them.
+#
+# The token needs, on testbed-multi-org/strspc-ci-sandbox and
+# testbed-multi-org/strspc-gate-src: Actions read; Contents, Pull requests,
+# Variables, Secrets and Workflows read and write. The owner's bypass of the
+# testbed ruleset lets sync commit to the sandbox's main and move develop.
+# sandbox.sh setup and status need admin:org and never run here.
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+    inputs:
+      scenarios:
+        description: Scenario names, separated by spaces. Blank runs them all.
+        type: string
+        required: false
+        default: ''
+      copilot:
+        description: Wait for Copilot's reviews of the tampering scenarios (a warning only, never a failure).
+        type: boolean
+        required: false
+        default: true
+
+permissions:
+  contents: read
+
+env:
+  # The PR's head, not its merge commit: sync reads the gate from
+  # SteerSpec/.github at this commit and the fixture from the checkout, so both
+  # must be the same commit, and it must be pushed.
+  SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+
+jobs:
+  gate-e2e:
+    if: >-
+      github.event_name == 'workflow_dispatch' || (
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        github.event.pull_request.head.ref == 'develop'
+      )
+    runs-on: ubuntu-latest
+    # Longer than the steps' own timeouts added up, on purpose: a step timeout
+    # fails the check, a job timeout cancels it, and auto-approve's action counts
+    # a cancelled check as passed.
+    timeout-minutes: 330
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Require the testbed token
+        env:
+          E2E_ADMIN_TOKEN: ${{ secrets.E2E_ADMIN_TOKEN }}
+        run: |
+          if [ -z "$E2E_ADMIN_TOKEN" ]; then
+            echo "::error::E2E_ADMIN_TOKEN is not set: add a fine-grained token of the enterprise owner for the testbed repos (see this workflow's header)"
+            exit 1
+          fi
+
+      # One testbed serves every run, so runs take turns in the order they
+      # started. Not a concurrency: group, which cancels a pending run when a
+      # newer one queues, and auto-approve counts a cancelled check as passed.
+      # Ordered by run_started_at, not run id, because a re-run keeps its id but
+      # starts again.
+      - name: Wait for runs that started earlier
+        timeout-minutes: 120
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The default shell has no pipefail, so a failed lookup would count as no runs.
+          set -o pipefail
+          me=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .run_started_at)
+          ahead() {
+            local s
+            for s in requested waiting pending queued in_progress; do
+              gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/gate-e2e.yml/runs?status=$s&per_page=100" \
+                --jq ".workflow_runs[] | select(.id != $GITHUB_RUN_ID
+                  and (.run_started_at < \"$me\" or (.run_started_at == \"$me\" and .id < $GITHUB_RUN_ID)))
+                  | .id" || return 1
+            done
+          }
+          while true; do
+            earlier=$(ahead | wc -l) || earlier=unknown
+            [ "$earlier" -eq 0 ] 2>/dev/null && break
+            sleep 60
+          done
+
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8  # v5.0.0
+        with:
+          ref: ${{ env.SHA }}
+          persist-credentials: false
+
+      # sync writes the sandbox's callers with this CLI's `strspc ci init`, as an
+      # adopting repository would get them.
+      - uses: SteerSpec/strspc-CLI/.github/actions/setup-strspc@1ce43e4484d9451083c0774a9926178889d684f2  # main, 2026-10-20 (#92)
+        with:
+          version: ${{ vars.STRSPC_CLI_VERSION || 'latest' }}
+
+      - name: Put this commit under test
+        id: sync
+        timeout-minutes: 10
+        env:
+          GH_TOKEN: ${{ secrets.E2E_ADMIN_TOKEN }}
+        run: e2e/strspc-gate/sandbox.sh sync "$SHA"
+
+      # Worst case: ten gate runs of up to E2E_TIMEOUT (600s) each, three
+      # Copilot waits of up to E2E_COPILOT_WAIT (600s), and the commits and PRs.
+      - name: Run the scenarios
+        timeout-minutes: 180
+        env:
+          GH_TOKEN: ${{ secrets.E2E_ADMIN_TOKEN }}
+          SCENARIOS: ${{ inputs.scenarios }}
+          COPILOT: ${{ github.event_name != 'workflow_dispatch' || inputs.copilot }}
+          E2E_LOG_DIR: ${{ runner.temp }}/gate-e2e
+        # run.sh rejects any name that isn't a scenario.
+        run: |
+          read -r -a args <<<"$SCENARIOS"
+          [ "$COPILOT" = true ] || args+=(--no-copilot)
+          e2e/strspc-gate/run.sh "${args[@]}"
+
+      # run.sh closes each scenario's PR as it goes. A cancelled or timed-out
+      # run can leave one open, or a profile's variables set, for the next run.
+      # Only once sync has started: before that this run hasn't touched the
+      # testbed, and an earlier run may still be using it.
+      - name: Reset the sandbox
+        if: (failure() || cancelled()) && steps.sync.outcome != 'skipped'
+        timeout-minutes: 10
+        env:
+          GH_TOKEN: ${{ secrets.E2E_ADMIN_TOKEN }}
+        run: e2e/strspc-gate/sandbox.sh reset
+
+      - name: Keep Copilot's reviews
+        if: always()
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4  # v5.0.0
+        with:
+          name: gate-e2e-copilot-reviews
+          path: ${{ runner.temp }}/gate-e2e
+          if-no-files-found: ignore
+          retention-days: 14
