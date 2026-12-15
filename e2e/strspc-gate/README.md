@@ -61,6 +61,16 @@ e2e/strspc-gate/run.sh bad-rule defaults # just these
 e2e/strspc-gate/run.sh --no-copilot      # don't wait for Copilot's reviews
 ```
 
+### In CI
+
+[`gate-e2e.yml`](../../.github/workflows/gate-e2e.yml) runs `sync` and `run.sh` on every promotion PR
+(`develop` into `main`) and on dispatch, where `scenarios` picks some and `copilot` can skip the
+Copilot waits. Runs take turns on the one testbed, and a failed or cancelled run resets the sandbox.
+It needs the `E2E_ADMIN_TOKEN` secret on SteerSpec/.github: a fine-grained token of the enterprise owner,
+limited to `strspc-ci-sandbox` and `strspc-gate-src`, with Actions read and Contents, Pull requests,
+Variables, Secrets and Workflows read and write. The owner's bypass of `strspc-gate-e2e` covers `sync`'s
+commits. `setup` still runs by hand, with `admin:org`.
+
 For each scenario, `run.sh`:
 
 1. Applies the scenario's profile: every variable the gate reads is set or deleted
