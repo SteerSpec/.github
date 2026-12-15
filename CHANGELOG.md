@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.10.1](https://github.com/SteerSpec/.github/compare/v1.10.0...v1.10.1) (2026-12-15)
+
+
+### Workflows
+
+* run the strspc-gate e2e on promotion PRs ([#82](https://github.com/SteerSpec/.github/issues/82)) ([34c7d5c](https://github.com/SteerSpec/.github/commit/34c7d5cd7d365f7ea07112608b55d12a2b789ea3))
+
 ## [1.10.0](https://github.com/SteerSpec/.github/compare/v1.9.0...v1.10.0) (2026-12-15)
 
 
