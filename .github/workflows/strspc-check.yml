@@ -77,10 +77,12 @@ on:
   workflow_call:
     inputs:
       cli-version:
-        description: strspc release to install (X.Y.Z or latest).
+        description: >
+          strspc release to install (X.Y.Z or latest). Empty uses the
+          variable STRSPC_CLI_VERSION, then latest.
         type: string
         required: false
-        default: latest
+        default: ""
       core-version:
         description: >
           dev.steerspec.core release (X.Y.Z or latest) that check and refs
@@ -220,7 +222,7 @@ jobs:
 
       - uses: SteerSpec/strspc-CLI/.github/actions/setup-strspc@1ce43e4484d9451083c0774a9926178889d684f2  # main, 2026-10-20 (#92)
         with:
-          version: ${{ inputs.cli-version }}
+          version: ${{ inputs.cli-version || vars.STRSPC_CLI_VERSION || 'latest' }}
 
       # The flag exists from strspc 1.56.0; refuse early rather than let an
       # older CLI fail on an unknown flag, or a malformed value reach it.
