@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.10.0](https://github.com/SteerSpec/.github/compare/v1.9.0...v1.10.0) (2026-12-15)
+
+
+### Features
+
+* let STRSPC_CLI_VERSION hold the CLI in strspc-check and strspc-lint ([#78](https://github.com/SteerSpec/.github/issues/78)) ([485b1f4](https://github.com/SteerSpec/.github/commit/485b1f4ee8d617b47d3e2372f9eab8960a0e26ed))
+
+
+### Bug Fixes
+
+* **e2e:** declare the core dependency in the gate fixture realm ([#77](https://github.com/SteerSpec/.github/issues/77)) ([f0bac8b](https://github.com/SteerSpec/.github/commit/f0bac8b81096fee1ac0f762b84a17ed9c944ef45))
+
 ## [1.9.0](https://github.com/SteerSpec/.github/compare/v1.8.0...v1.9.0) (2026-12-14)
 
 
