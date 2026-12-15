@@ -67,7 +67,9 @@ A repository with `rules/realm.json` gets `.github/workflows/strspc-lint.yml`, w
 realm, lints its entities and checks lifecycle transitions. Any other repository gets
 `.github/workflows/strspc-check.yml` and a `.strspc/config.yaml` naming the rules it consumes. Pass
 `--rules-source` to point a consumer at a realm, `--workflow-ref` to pin a ref of this repository
-(default `v1`), `--cli-version` to pin a strspc release, and `--force` to regenerate existing files.
+(default `v1`), `--cli-version` to pin a strspc release, and `--force` to regenerate existing files. Without
+`--cli-version`, the workflows install the release named by the `STRSPC_CLI_VERSION` variable, or
+the latest one, so one organization variable can hold every repository on a known-good release.
 The next strspc release adds `strspc ci update`, which rewrites those workflows from the current
 templates and keeps their inputs. The
 [CLI's CI guide](https://github.com/SteerSpec/strspc-CLI/blob/main/docs/render-and-ci.md#continuous-integration)
@@ -92,7 +94,7 @@ Each gated repository configures the gate with repository variables, which only 
 | `STRSPC_REFS` | `false` | `true` validates the rule ids Markdown files cite |
 | `STRSPC_REFS_ALLOW_STATE` | `D` | States a citation may name; `none` allows none |
 | `STRSPC_REFS_EXCLUDE` | none | Globs the citation check skips |
-| `STRSPC_CLI_VERSION` | `latest` | strspc release |
+| `STRSPC_CLI_VERSION` | `latest` | strspc release. The repository's own `strspc-lint` and `strspc-check` callers use it too, unless they pass `cli-version` |
 | `STRSPC_LINT` | runs | `false` skips the realm lint |
 | `STRSPC_CHECK` | runs | `false` skips `strspc check` |
 | `STRSPC_REQUIRE_EVALUATOR` | required | When the config names an evaluator, a same-repository PR without the provider's key (`ANTHROPIC_API_KEY`, or `OPENAI_API_KEY` for `openai`) fails the check. `false` lets it run static-only. A fork PR only warns |
