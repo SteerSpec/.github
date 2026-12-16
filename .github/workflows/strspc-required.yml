@@ -11,6 +11,12 @@ name: strspc required
 # approval bot can't trust it. A ruleset workflow is read from this file at the
 # ref the ruleset pins, so the PR has no say in what runs.
 #
+# Cost: the check job here evaluates every PR with the provider's key. A gated
+# repository's own strspc-check caller must pass no key, or the same PR is
+# evaluated, and billed, twice (strspc-check.yml's cache defaults to off).
+# Without a key it stays structural, as non-blocking feedback on the PR.
+# `strspc ci init --kind consumer --gated` writes the caller that way.
+#
 # Ruleset (organization settings, Rules → Rulesets → New branch ruleset):
 #
 #   Target branches:  main, develop (branches only PRs change: the rule blocks
