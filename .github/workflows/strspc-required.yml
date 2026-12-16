@@ -82,8 +82,8 @@ name: strspc required
 # Secrets come from the gated repository. When the base's config names an
 # evaluator, a same-repository PR without the provider's key
 # (ANTHROPIC_API_KEY, OPENAI_API_KEY for evaluator.provider: openai, or
-# OPENROUTER_API_KEY for openrouter) fails the check job instead of passing
-# static-only, so AI evaluation can't silently stop.
+# OPENROUTER_API_KEY for openrouter; ollama needs none) fails the check job
+# instead of passing static-only, so AI evaluation can't silently stop.
 # A fork PR, or a PR Dependabot opened or updated, gets no Actions secrets, so
 # its check runs static-only with a warning. JEV_API_KEY is passed on too, for
 # a config that sets evaluator.triage.

@@ -83,5 +83,9 @@ OpenRouter|false|false|true|false|false|true|OPENROUTER_API_KEY|skip|evaluated w
 openrouter|false|false|true|true|false|false|OPENROUTER_API_KEY|skip|static-only (static-only input)
 claude|false|false|true|false|false|false|ANTHROPIC_API_KEY|fail|static-only (ANTHROPIC_API_KEY unavailable)
 openai|false|false|true|false|false|false|OPENAI_API_KEY|fail|static-only (OPENAI_API_KEY unavailable)
+ollama|false|false|false|false|false|true||skip|evaluated with ollama (no key)
+Ollama|true|true|true|false|false|true||skip|evaluated with ollama (no key)
+ollama|false|false|false|false|true|true||skip|evaluated with ollama (no key)
+ollama|false|false|false|true|false|false||skip|static-only (static-only input)
 EOF
 exit $failed
