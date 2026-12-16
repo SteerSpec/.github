@@ -85,6 +85,10 @@ check can rewrite or delete them. For a gate a PR can't weaken, an org ruleset r
 [`strspc-required.yml`](.github/workflows/strspc-required.yml) through a `workflows` rule pinned to
 `refs/tags/v1`; GitHub reads that file at the pinned ref. Its header has the ruleset setup.
 
+The gate evaluates each PR with the provider's key, so a gated repository's own `strspc-check` caller
+passes no key: otherwise the same PR is evaluated, and billed, twice. Keyless, it stays a structural
+check on the PR, as non-blocking feedback. `strspc ci init --kind consumer --gated` writes it that way.
+
 Each gated repository configures the gate with repository variables, which only its admins can set:
 
 | Variable | Default | Effect |
