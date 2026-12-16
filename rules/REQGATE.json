@@ -6,9 +6,9 @@
     "description": "strspc-required.yml, the entrypoint an organization ruleset requires so a pull request cannot weaken the strspc checks that judge it."
   },
   "rule_set": {
-    "version": "0.1.8",
-    "timestamp": "2026-12-13T08:22:18Z",
-    "hash": "blake3:0290d91f125c60c7188054812dde0cdca402a14a1d412efaabdd35f654b32be0"
+    "version": "0.1.9",
+    "timestamp": "2026-12-16T22:00:25Z",
+    "hash": "blake3:96df967333b3232d227e7103abe1f6ff991c6c3c0d6020e38c0c790796fd6d03"
   },
   "rules": [
     {
@@ -58,9 +58,9 @@
     },
     {
       "id": "REQGATE-006",
-      "revision": 2,
+      "revision": 3,
       "state": "D",
-      "body": "The gate MUST fail the check job when the base's config names an evaluator and a same-repository pull request gets no key for that evaluator's provider (`OPENAI_API_KEY` for `openai`, `ANTHROPIC_API_KEY` otherwise), unless `STRSPC_REQUIRE_EVALUATOR` is `false` or Dependabot opened the pull request and triggered the run.",
+      "body": "The gate MUST fail the check job when the base's config names an evaluator and a same-repository pull request gets no key for that evaluator's provider (`OPENAI_API_KEY` for `openai`, `OPENROUTER_API_KEY` for `openrouter`, `ANTHROPIC_API_KEY` for any other provider except `ollama`, which reads no key), unless `STRSPC_REQUIRE_EVALUATOR` is `false` or Dependabot opened the pull request and triggered the run.",
       "added_by": "github:pleberre",
       "added_at": "2026-12-02",
       "supersedes": null

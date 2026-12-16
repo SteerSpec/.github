@@ -53,7 +53,7 @@ name: strspc required
 # only the steerspec-sync App can move v1, so they carry the same trust as this
 # file. A ruleset pinned to a SHA under test still calls @v1, which may lack
 # inputs or secrets this file passes (config-from-base, trusted-realm,
-# OPENROUTER_API_KEY) until v1 moves, and GitHub then rejects the call; the e2e
+# OPENAI_API_KEY, OPENROUTER_API_KEY) until v1 moves, and GitHub then rejects the call; the e2e
 # harness (e2e/strspc-gate) rewrites both pins to the SHA. A ruleset pinned to
 # refs/tags/v1 is never affected: one release moves this file and the called
 # workflows together.
@@ -85,7 +85,8 @@ name: strspc required
 # OPENROUTER_API_KEY for openrouter; ollama needs none) fails the check job
 # instead of passing static-only, so AI evaluation can't silently stop.
 # A fork PR, or a PR Dependabot opened or updated, gets no Actions secrets, so
-# its check runs static-only with a warning. JEV_API_KEY is passed on too, for
+# its check runs static-only with a warning, except with ollama, which reads
+# no key and is evaluated. JEV_API_KEY is passed on too, for
 # a config that sets evaluator.triage.
 #
 # `on:` filters are ignored for ruleset workflows: they run on pull_request

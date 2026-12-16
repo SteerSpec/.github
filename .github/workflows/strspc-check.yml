@@ -23,14 +23,16 @@ name: strspc check
 # (http://localhost:11434, or evaluator.endpoint) or a missing model.
 # Without the provider's key the job resolves the rule sources and runs the
 # structural checks only (`strspc check --static-only`), so a repository can
-# adopt the workflow before it has an evaluator key. With the key, a pull_request event evaluates the PR diff, a
-# push the diff since the previous commit, and anything else the diff against
-# `base`.
+# adopt the workflow before it has an evaluator key. With the key, a
+# pull_request event evaluates the PR diff, a push the diff since the previous
+# commit, and anything else the diff against `base`.
 #
 # `require-evaluator: true` makes a missing key fail the job when the config
 # names an evaluator, instead of silently running static-only. A fork PR, and
-# a run Dependabot triggers, get no Actions secrets, so there it only warns.
-# The job summary says which mode ran.
+# a run Dependabot triggers, get no Actions secrets, so there it only warns,
+# and the check runs static-only for a provider that reads a key. `ollama`
+# reads none, so it is evaluated there too. The job summary says which mode
+# ran.
 #
 # JEV_API_KEY is read only when the config sets `evaluator.triage` (Jev in
 # front of the provider, strspc-manager 1.70.0). It reaches the evaluating
@@ -128,7 +130,8 @@ on:
           OPENROUTER_API_KEY for openrouter; ollama needs none) is
           unavailable, instead of running static-only.
           A fork pull request or a Dependabot run, which gets no Actions
-          secrets, only warns.
+          secrets, only warns (ollama, which reads no key, is evaluated
+          there too).
         type: boolean
         required: false
         default: false

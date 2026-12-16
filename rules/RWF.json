@@ -6,9 +6,9 @@
     "description": "The reusable workflows other SteerSpec repositories call: strspc-lint.yml, strspc-check.yml and strspc-deps-bump.yml."
   },
   "rule_set": {
-    "version": "0.1.9",
-    "timestamp": "2026-12-13T08:22:17Z",
-    "hash": "blake3:c26e488854a00fc46ccb39e75c43b2a8e1cff40404d5ad2c720fdb2be56d2d6f"
+    "version": "0.1.10",
+    "timestamp": "2026-12-16T22:00:25Z",
+    "hash": "blake3:14c804b41e1ca0cbdfd6326c9fd3a695d780b318c24de52e9bc1b5908e7859f5"
   },
   "rules": [
     {
@@ -49,9 +49,9 @@
     },
     {
       "id": "RWF-005",
-      "revision": 2,
+      "revision": 3,
       "state": "D",
-      "body": "`strspc-check.yml` MUST run `strspc check --static-only` instead of failing when the caller passes no key for the provider the config names (`OPENAI_API_KEY` for `openai`, `ANTHROPIC_API_KEY` otherwise), unless the caller sets `require-evaluator` and the config names an evaluator.",
+      "body": "`strspc-check.yml` MUST run `strspc check --static-only` instead of failing when the caller passes no key for the provider the config names (`OPENAI_API_KEY` for `openai`, `OPENROUTER_API_KEY` for `openrouter`, `ANTHROPIC_API_KEY` for any other provider except `ollama`, which reads no key and is always evaluated), unless the caller sets `require-evaluator` and the config names an evaluator.",
       "added_by": "github:pleberre",
       "added_at": "2026-11-29",
       "supersedes": null
