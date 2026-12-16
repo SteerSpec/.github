@@ -11,14 +11,16 @@ name: strspc check
 #       secrets:
 #         ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}  # evaluator.provider: claude
 #         OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}  # evaluator.provider: openai
+#         OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}  # evaluator.provider: openrouter
 #         JEV_API_KEY: ${{ secrets.JEV_API_KEY }}  # only with evaluator.triage
 #
 # The provider's key is the one the config's `evaluator.provider` reads:
 # OPENAI_API_KEY for `openai` (experimental, strspc 1.57.0 or later),
-# ANTHROPIC_API_KEY for `claude` and for any other value. Without the provider's key the job resolves the
-# rule sources and runs the structural checks only (`strspc check
-# --static-only`), so a repository can adopt the workflow before it has an
-# evaluator key. With the key, a pull_request event evaluates the PR diff, a
+# OPENROUTER_API_KEY for `openrouter` (experimental, needs a strspc release
+# that accepts it), ANTHROPIC_API_KEY for `claude` and for any other value.
+# Without the provider's key the job resolves the rule sources and runs the
+# structural checks only (`strspc check --static-only`), so a repository can
+# adopt the workflow before it has an evaluator key. With the key, a pull_request event evaluates the PR diff, a
 # push the diff since the previous commit, and anything else the diff against
 # `base`.
 #
@@ -119,8 +121,9 @@ on:
       require-evaluator:
         description: >
           Fail when .strspc/config.yaml names an evaluator but the
-          provider's key (ANTHROPIC_API_KEY, or OPENAI_API_KEY for openai)
-          is unavailable, instead of running static-only.
+          provider's key (ANTHROPIC_API_KEY, OPENAI_API_KEY for openai, or
+          OPENROUTER_API_KEY for openrouter) is unavailable, instead of
+          running static-only.
           A fork pull request or a Dependabot run, which gets no Actions
           secrets, only warns.
         type: boolean
@@ -189,6 +192,12 @@ on:
           Enables the experimental openai evaluator (evaluator.provider:
           openai, strspc 1.57.0 or later); without the provider's key,
           static checks only.
+        required: false
+      OPENROUTER_API_KEY:
+        description: >
+          Enables the experimental openrouter evaluator (evaluator.provider:
+          openrouter, with a strspc release that accepts it); without the
+          provider's key, static checks only.
         required: false
       JEV_API_KEY:
         description: >
@@ -445,12 +454,13 @@ jobs:
       # the check will use (the base's, with config-from-base), and anything
       # but a plain name is reported as 'invalid' so the value can't inject
       # outputs. The provider picks the key: openai reads OPENAI_API_KEY,
-      # anything else ANTHROPIC_API_KEY.
+      # openrouter OPENROUTER_API_KEY, anything else ANTHROPIC_API_KEY.
       - name: Detect evaluator key
         id: key
         env:
           HAS_ANTHROPIC_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
           HAS_OPENAI_KEY: ${{ secrets.OPENAI_API_KEY != '' }}
+          HAS_OPENROUTER_KEY: ${{ secrets.OPENROUTER_API_KEY != '' }}
           STATIC_ONLY: ${{ inputs.static-only }}
           FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
           # GitHub gives a run Dependabot triggers its Dependabot secrets only,
@@ -476,6 +486,7 @@ jobs:
           esac
           case "$provider" in
             openai) key_name=OPENAI_API_KEY; has_key=$HAS_OPENAI_KEY ;;
+            openrouter) key_name=OPENROUTER_API_KEY; has_key=$HAS_OPENROUTER_KEY ;;
             *) key_name=ANTHROPIC_API_KEY; has_key=$HAS_ANTHROPIC_KEY ;;
           esac
           [ "$STATIC_ONLY" = "true" ] && has_key=false
@@ -546,6 +557,7 @@ jobs:
           FORMAT: ${{ inputs.format }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           JEV_API_KEY: ${{ secrets.JEV_API_KEY }}
           GITHUB_TOKEN: ${{ secrets.STRSPC_GITHUB_TOKEN || github.token }}
           GH_TOKEN: ${{ github.token }}
