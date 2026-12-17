@@ -102,7 +102,7 @@ Each gated repository configures the gate with repository variables, which only 
 | `STRSPC_LINT` | runs | `false` skips the realm lint |
 | `STRSPC_CHECK` | runs | `false` skips `strspc check` |
 | `STRSPC_REQUIRE_EVALUATOR` | required | When the config names an evaluator, a same-repository PR without the provider's key (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY` for `openai`, or `OPENROUTER_API_KEY` for `openrouter`; `ollama` needs none) fails the check. `false` lets it run static-only. A fork PR only warns, and runs static-only unless the provider is `ollama`, which reads no key |
-| `STRSPC_RELEASE_BRANCH` | none | Branch whose PRs into `main` skip the lifecycle diff |
+| `STRSPC_RELEASE_BRANCH` | none | Branch whose PRs into `main` skip the lifecycle diff and leave the realm out of the evaluated diff |
 
 The gate is fail-closed: a repository with no variables runs both jobs with the defaults. Setting both
 `STRSPC_LINT` and `STRSPC_CHECK` to `false`, with `STRSPC_REFS` unset, ungates the repository.
@@ -114,6 +114,12 @@ promotes `develop` to `main`; the diff is then skipped only on a PR from that br
 repository, into `main`. Unset, every PR is diffed: a branch name proves nothing by itself, and in a
 repository without `develop` a writer could create one to skip the diff. Name a branch only if the
 ruleset covers it, so it changes only through PRs that were themselves diffed.
+
+The same PRs also leave `STRSPC_RULES_PATH` out of the diff `strspc check` evaluates
+(`release-promotion` in `strspc-check.yml`). From strspc 1.59.0 rule files reach the evaluator, and a
+promotion folds a rule's Draft add and its later promotion into one change, which a lifecycle rule
+reads as a violation. On a promotion the evaluator therefore doesn't judge rule files; each of those
+changes was judged on its own PR into `develop`. The job summary says when the realm was left out.
 
 **What `strspc check` and the citation check read.** Both run in the gate's check job, which reads
 `.strspc/config.yaml`, and every local rule source and local realm dependency it names, from the PR's

@@ -41,7 +41,9 @@ name: strspc required
 #                            evaluator run static-only without
 #                            its key
 #   STRSPC_RELEASE_BRANCH    branch whose PRs into main skip the  (none: every
-#                            lifecycle diff, such as develop      PR is diffed)
+#                            lifecycle diff and leave the realm   PR is diffed)
+#                            out of the evaluated diff, such as
+#                            develop
 #
 # Fail-closed: a repository in the ruleset's scope with no variables runs both
 # jobs with the defaults, and fails if it has no realm or .strspc/config.yaml.
@@ -53,8 +55,9 @@ name: strspc required
 # only the steerspec-sync App can move v1, so they carry the same trust as this
 # file. A ruleset pinned to a SHA under test still calls @v1, which may lack
 # inputs or secrets this file passes (config-from-base, trusted-realm,
-# OPENAI_API_KEY, OPENROUTER_API_KEY) until v1 moves, and GitHub then rejects the call; the e2e
-# harness (e2e/strspc-gate) rewrites both pins to the SHA. A ruleset pinned to
+# release-promotion, rules-path, OPENAI_API_KEY, OPENROUTER_API_KEY) until v1
+# moves, and GitHub then rejects the call; the e2e harness (e2e/strspc-gate)
+# rewrites both pins to the SHA. A ruleset pinned to
 # refs/tags/v1 is never affected: one release moves this file and the called
 # workflows together.
 #
@@ -65,6 +68,12 @@ name: strspc required
 # in a repository with no develop, a writer could create one and skip the diff.
 # Set the variable only where that branch is in the ruleset's scope, so it only
 # changes through PRs that were themselves diffed.
+# The same PRs pass `release-promotion` to the check job, which leaves
+# STRSPC_RULES_PATH out of the diff strspc check evaluates. strspc sends rule
+# files to the evaluator from 1.59.0, and a promotion folds a rule's Draft add
+# and its later promotion into one change, which a lifecycle rule reads as a
+# violation. Each of those changes was evaluated on its own PR into the release
+# branch, so the trade-off matches the lifecycle-diff skip.
 #
 # The check job reads .strspc/config.yaml, and the local rule sources and
 # local realm dependencies it names, from the PR's base, so the PR can't point
@@ -168,6 +177,16 @@ jobs:
       # The realm is linted and diffed by the rules job, so the check can use
       # the PR's copy. With the lint opted out, nothing vouches for it.
       trusted-realm: ${{ vars.STRSPC_LINT != 'false' && (vars.STRSPC_RULES_PATH || 'rules/') || '' }}
+      # The same test as the rules job's `diff:`, not negated: a release
+      # promotion's evaluated diff leaves the realm out.
+      release-promotion: >-
+        ${{
+          vars.STRSPC_RELEASE_BRANCH != ''
+          && github.base_ref == 'main'
+          && github.head_ref == vars.STRSPC_RELEASE_BRANCH
+          && github.event.pull_request.head.repo.full_name == github.repository
+        }}
+      rules-path: ${{ vars.STRSPC_RULES_PATH || 'rules/' }}
     secrets:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
