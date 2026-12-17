@@ -85,6 +85,10 @@ check can rewrite or delete them. For a gate a PR can't weaken, an org ruleset r
 [`strspc-required.yml`](.github/workflows/strspc-required.yml) through a `workflows` rule pinned to
 `refs/tags/v1`; GitHub reads that file at the pinned ref. Its header has the ruleset setup.
 
+The gate evaluates each PR with the provider's key, so a gated repository's own `strspc-check` caller
+passes no key: otherwise the same PR is evaluated, and billed, twice. Keyless, it stays a structural
+check on the PR, as non-blocking feedback. `strspc ci init --kind consumer --gated` writes it that way.
+
 Each gated repository configures the gate with repository variables, which only its admins can set:
 
 | Variable | Default | Effect |
@@ -97,7 +101,7 @@ Each gated repository configures the gate with repository variables, which only 
 | `STRSPC_CLI_VERSION` | `latest` | strspc release. The repository's own `strspc-lint` and `strspc-check` callers use it too, unless they pass `cli-version` |
 | `STRSPC_LINT` | runs | `false` skips the realm lint |
 | `STRSPC_CHECK` | runs | `false` skips `strspc check` |
-| `STRSPC_REQUIRE_EVALUATOR` | required | When the config names an evaluator, a same-repository PR without the provider's key (`ANTHROPIC_API_KEY`, or `OPENAI_API_KEY` for `openai`) fails the check. `false` lets it run static-only. A fork PR only warns |
+| `STRSPC_REQUIRE_EVALUATOR` | required | When the config names an evaluator, a same-repository PR without the provider's key (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY` for `openai`, or `OPENROUTER_API_KEY` for `openrouter`; `ollama` needs none) fails the check. `false` lets it run static-only. A fork PR only warns, and runs static-only unless the provider is `ollama`, which reads no key |
 | `STRSPC_RELEASE_BRANCH` | none | Branch whose PRs into `main` skip the lifecycle diff |
 
 The gate is fail-closed: a repository with no variables runs both jobs with the defaults. Setting both
