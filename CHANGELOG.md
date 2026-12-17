@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.11.1](https://github.com/SteerSpec/.github/compare/v1.11.0...v1.11.1) (2026-12-17)
+
+
+### Bug Fixes
+
+* **strspc-check:** leave the rules path out of the evaluated diff on release promotions ([#93](https://github.com/SteerSpec/.github/issues/93)) ([a82cb67](https://github.com/SteerSpec/.github/commit/a82cb67b29a17af6ee9796a88dde1b803cd8e9ab))
+
 ## [1.11.0](https://github.com/SteerSpec/.github/compare/v1.10.1...v1.11.0) (2026-12-17)
 
 
