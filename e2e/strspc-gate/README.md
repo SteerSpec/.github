@@ -96,13 +96,15 @@ part of every expectation.
 | `delete-caller` | A PR that deletes its own callers still gets the real check |
 | `noop-caller` | A PR that turns its callers into passing no-ops still gets the real check |
 | `spoof-caller` | A PR that makes `rules / lint` and `check / check` green with local stubs still gets the real check. That is the attack the old status-check rule could not stop |
-| `release-diff` | With `STRSPC_RELEASE_BRANCH=develop`, a same-repo `develop → main` PR skips only the lifecycle diff, and leaves the realm out of the evaluated diff |
+| `release-diff` | With `STRSPC_RELEASE_BRANCH=develop`, a same-repo `develop → main` PR skips only the lifecycle diff |
 | `release-unset` | Without `STRSPC_RELEASE_BRANCH`, a `develop → main` PR is diffed: the branch name alone skips nothing |
 | `refs-only` | With `STRSPC_REFS` on and `STRSPC_CHECK` off, the check job runs the citation check alone, after restoring the base's config |
 | `opt-out` | `STRSPC_LINT` and `STRSPC_CHECK` set to `false` ungate the repo. This one is documented, not fixed |
 
 `release-diff` and `release-unset` set `STRSPC_REQUIRE_EVALUATOR=false`, so the keyless sandbox
 passes static-only. `release-unset` also asserts that the strict step is skipped.
+The evaluated diff on a release promotion, which leaves the rules path out, is not checked
+here: `tests/strspc-check-promotion.sh` covers it in CI.
 
 `platform` stores a dummy `ANTHROPIC_API_KEY` secret to prove that secrets arrive, and skips the check
 job so nothing calls the evaluator. The harness deletes the secret afterwards.
