@@ -37,6 +37,12 @@ jobs:
         # skip AI evaluation, or enforce a key the provider doesn't read.
         run: tests/strspc-check-keys.sh
 
+      - name: strspc-check release-promotion diff
+        # Runs the Resolve diff target step against a scratch PR checkout: on a
+        # release promotion the evaluated diff must keep the code and leave out
+        # the realm, or rule lifecycle rules misread the aggregated change.
+        run: tests/strspc-check-promotion.sh
+
       - name: markdownlint
         # Pinned: this is a required gate, so a markdownlint release that added
         # or tightened a rule would start failing PRs that changed nothing.

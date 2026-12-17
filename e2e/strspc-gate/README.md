@@ -103,6 +103,8 @@ part of every expectation.
 
 `release-diff` and `release-unset` set `STRSPC_REQUIRE_EVALUATOR=false`, so the keyless sandbox
 passes static-only. `release-unset` also asserts that the strict step is skipped.
+The evaluated diff on a release promotion, which leaves the rules path out, is not checked
+here: `tests/strspc-check-promotion.sh` covers it in CI.
 
 `platform` stores a dummy `ANTHROPIC_API_KEY` secret to prove that secrets arrive, and skips the check
 job so nothing calls the evaluator. The harness deletes the secret afterwards.
