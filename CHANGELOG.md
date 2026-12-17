@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.11.0](https://github.com/SteerSpec/.github/compare/v1.10.1...v1.11.0) (2026-12-17)
+
+
+### Features
+
+* **strspc-check:** add OPENROUTER_API_KEY, and ollama with no key ([#88](https://github.com/SteerSpec/.github/issues/88)) ([6c2862e](https://github.com/SteerSpec/.github/commit/6c2862ecb8c61a636a8c258e7813dd6279c98214))
+
+
+### Workflows
+
+* re-evaluate PRs when the org's strspc required workflow finishes ([#89](https://github.com/SteerSpec/.github/issues/89)) ([d8b1c33](https://github.com/SteerSpec/.github/commit/d8b1c3306203b766d3c225ffb1569e8c52441bbc))
+
+
+### Documentation
+
+* say a gated repo's own strspc-check caller stays keyless ([#86](https://github.com/SteerSpec/.github/issues/86)) ([489c509](https://github.com/SteerSpec/.github/commit/489c5094dd3cebfacb6b029f8e18a55be5b4954e))
+
 ## [1.10.1](https://github.com/SteerSpec/.github/compare/v1.10.0...v1.10.1) (2026-12-15)
 
 
