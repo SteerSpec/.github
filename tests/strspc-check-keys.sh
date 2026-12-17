@@ -25,9 +25,9 @@ summary=$(step "Summarize the evaluation")
 
 failed=0
 # provider ("-" = no evaluator key in the config), ANTHROPIC set, OPENAI set,
-# static-only, fork, then the expected has_key, key_name, Require result
+# OPENROUTER set, static-only, fork, then the expected has_key, key_name, Require result
 # (skip, ok or fail) and summary.
-while IFS='|' read -r provider anth oai static fork want_has want_key want_req want_sum; do
+while IFS='|' read -r provider anth oai ort static fork want_has want_key want_req want_sum; do
   [[ -z "$provider" || "$provider" == \#* ]] && continue
   case_dir="$tmp/case"; rm -rf "$case_dir"; mkdir -p "$case_dir/.strspc"
   if [[ "$provider" == - ]]; then
@@ -35,10 +35,10 @@ while IFS='|' read -r provider anth oai static fork want_has want_key want_req w
   else
     printf 'evaluator:\n  provider: "%s"\n' "$provider" >"$case_dir/.strspc/config.yaml"
   fi
-  label="provider=$provider anthropic=$anth openai=$oai static-only=$static fork=$fork"
+  label="provider=$provider anthropic=$anth openai=$oai openrouter=$ort static-only=$static fork=$fork"
 
   out="$case_dir/out"; : >"$out"
-  (cd "$case_dir" && GITHUB_OUTPUT="$out" HAS_ANTHROPIC_KEY=$anth HAS_OPENAI_KEY=$oai \
+  (cd "$case_dir" && GITHUB_OUTPUT="$out" HAS_ANTHROPIC_KEY=$anth HAS_OPENAI_KEY=$oai HAS_OPENROUTER_KEY=$ort \
     STATIC_ONLY=$static FORK=$fork DEPENDABOT=false bash "$detect")
   get() { sed -n "s/^$1=//p" "$out"; }
   has=$(get has_key); key=$(get key_name); prov=$(get provider)
@@ -63,17 +63,29 @@ while IFS='|' read -r provider anth oai static fork want_has want_key want_req w
     echo "ok   $label"
   fi
 done <<'EOF'
-# provider|anthropic|openai|static|fork|has_key|key_name|require|summary
-claude|true|false|false|false|true|ANTHROPIC_API_KEY|skip|evaluated with claude
-claude|false|true|false|false|false|ANTHROPIC_API_KEY|fail|static-only (ANTHROPIC_API_KEY unavailable)
-openai|false|true|false|false|true|OPENAI_API_KEY|skip|evaluated with openai
-openai|true|true|false|false|true|OPENAI_API_KEY|skip|evaluated with openai
-openai|true|false|false|false|false|OPENAI_API_KEY|fail|static-only (OPENAI_API_KEY unavailable)
-openai|true|false|false|true|false|OPENAI_API_KEY|ok|static-only (fork pull request: no secrets)
-OpenAI|false|true|false|false|true|OPENAI_API_KEY|skip|evaluated with openai
-openai|false|true|true|false|false|OPENAI_API_KEY|skip|static-only (static-only input)
-x;y|true|false|false|false|true|ANTHROPIC_API_KEY|skip|evaluated with invalid
--|true|false|false|false|true|ANTHROPIC_API_KEY|skip|static-only (evaluator.provider: null)
--|false|true|false|false|false|ANTHROPIC_API_KEY|skip|static-only (evaluator.provider: null)
+# provider|anthropic|openai|openrouter|static|fork|has_key|key_name|require|summary
+claude|true|false|false|false|false|true|ANTHROPIC_API_KEY|skip|evaluated with claude
+claude|false|true|false|false|false|false|ANTHROPIC_API_KEY|fail|static-only (ANTHROPIC_API_KEY unavailable)
+openai|false|true|false|false|false|true|OPENAI_API_KEY|skip|evaluated with openai
+openai|true|true|false|false|false|true|OPENAI_API_KEY|skip|evaluated with openai
+openai|true|false|false|false|false|false|OPENAI_API_KEY|fail|static-only (OPENAI_API_KEY unavailable)
+openai|true|false|false|false|true|false|OPENAI_API_KEY|ok|static-only (fork pull request: no secrets)
+OpenAI|false|true|false|false|false|true|OPENAI_API_KEY|skip|evaluated with openai
+openai|false|true|false|true|false|false|OPENAI_API_KEY|skip|static-only (static-only input)
+x;y|true|false|false|false|false|true|ANTHROPIC_API_KEY|skip|evaluated with invalid
+-|true|false|false|false|false|true|ANTHROPIC_API_KEY|skip|static-only (evaluator.provider: null)
+-|false|true|false|false|false|false|ANTHROPIC_API_KEY|skip|static-only (evaluator.provider: null)
+openrouter|false|false|true|false|false|true|OPENROUTER_API_KEY|skip|evaluated with openrouter
+openrouter|true|true|true|false|false|true|OPENROUTER_API_KEY|skip|evaluated with openrouter
+openrouter|true|true|false|false|false|false|OPENROUTER_API_KEY|fail|static-only (OPENROUTER_API_KEY unavailable)
+openrouter|false|false|false|false|true|false|OPENROUTER_API_KEY|ok|static-only (fork pull request: no secrets)
+OpenRouter|false|false|true|false|false|true|OPENROUTER_API_KEY|skip|evaluated with openrouter
+openrouter|false|false|true|true|false|false|OPENROUTER_API_KEY|skip|static-only (static-only input)
+claude|false|false|true|false|false|false|ANTHROPIC_API_KEY|fail|static-only (ANTHROPIC_API_KEY unavailable)
+openai|false|false|true|false|false|false|OPENAI_API_KEY|fail|static-only (OPENAI_API_KEY unavailable)
+ollama|false|false|false|false|false|true||skip|evaluated with ollama (no key)
+Ollama|true|true|true|false|false|true||skip|evaluated with ollama (no key)
+ollama|false|false|false|false|true|true||skip|evaluated with ollama (no key)
+ollama|false|false|false|true|false|false||skip|static-only (static-only input)
 EOF
 exit $failed

@@ -101,7 +101,7 @@ Each gated repository configures the gate with repository variables, which only 
 | `STRSPC_CLI_VERSION` | `latest` | strspc release. The repository's own `strspc-lint` and `strspc-check` callers use it too, unless they pass `cli-version` |
 | `STRSPC_LINT` | runs | `false` skips the realm lint |
 | `STRSPC_CHECK` | runs | `false` skips `strspc check` |
-| `STRSPC_REQUIRE_EVALUATOR` | required | When the config names an evaluator, a same-repository PR without the provider's key (`ANTHROPIC_API_KEY`, or `OPENAI_API_KEY` for `openai`) fails the check. `false` lets it run static-only. A fork PR only warns |
+| `STRSPC_REQUIRE_EVALUATOR` | required | When the config names an evaluator, a same-repository PR without the provider's key (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY` for `openai`, or `OPENROUTER_API_KEY` for `openrouter`; `ollama` needs none) fails the check. `false` lets it run static-only. A fork PR only warns, and runs static-only unless the provider is `ollama`, which reads no key |
 | `STRSPC_RELEASE_BRANCH` | none | Branch whose PRs into `main` skip the lifecycle diff |
 
 The gate is fail-closed: a repository with no variables runs both jobs with the defaults. Setting both

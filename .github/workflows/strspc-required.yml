@@ -53,7 +53,7 @@ name: strspc required
 # only the steerspec-sync App can move v1, so they carry the same trust as this
 # file. A ruleset pinned to a SHA under test still calls @v1, which may lack
 # inputs or secrets this file passes (config-from-base, trusted-realm,
-# OPENAI_API_KEY) until v1 moves, and GitHub then rejects the call; the e2e
+# OPENAI_API_KEY, OPENROUTER_API_KEY) until v1 moves, and GitHub then rejects the call; the e2e
 # harness (e2e/strspc-gate) rewrites both pins to the SHA. A ruleset pinned to
 # refs/tags/v1 is never affected: one release moves this file and the called
 # workflows together.
@@ -81,11 +81,12 @@ name: strspc required
 #
 # Secrets come from the gated repository. When the base's config names an
 # evaluator, a same-repository PR without the provider's key
-# (ANTHROPIC_API_KEY, or OPENAI_API_KEY for evaluator.provider: openai) fails
-# the check job instead of passing static-only, so AI evaluation can't
-# silently stop.
+# (ANTHROPIC_API_KEY, OPENAI_API_KEY for evaluator.provider: openai, or
+# OPENROUTER_API_KEY for openrouter; ollama needs none) fails the check job
+# instead of passing static-only, so AI evaluation can't silently stop.
 # A fork PR, or a PR Dependabot opened or updated, gets no Actions secrets, so
-# its check runs static-only with a warning. JEV_API_KEY is passed on too, for
+# its check runs static-only with a warning, except with ollama, which reads
+# no key and is evaluated. JEV_API_KEY is passed on too, for
 # a config that sets evaluator.triage.
 #
 # `on:` filters are ignored for ruleset workflows: they run on pull_request
@@ -120,9 +121,10 @@ jobs:
           RELEASE_BRANCH: ${{ vars.STRSPC_RELEASE_BRANCH }}
           HAS_ANTHROPIC_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
           HAS_OPENAI_KEY: ${{ secrets.OPENAI_API_KEY != '' }}
+          HAS_OPENROUTER_KEY: ${{ secrets.OPENROUTER_API_KEY != '' }}
           WORKFLOW_REF: ${{ github.workflow_ref }}
         run: |
-          echo "strspc-gate repo=$REPO pr=$PR path=$RULES_PATH cli=$CLI core=$CORE refs=$REFS lint=$LINT check=$CHECK require_eval=$REQUIRE_EVAL release_branch=${RELEASE_BRANCH:-none} has_anthropic_key=$HAS_ANTHROPIC_KEY has_openai_key=$HAS_OPENAI_KEY workflow=$WORKFLOW_REF"
+          echo "strspc-gate repo=$REPO pr=$PR path=$RULES_PATH cli=$CLI core=$CORE refs=$REFS lint=$LINT check=$CHECK require_eval=$REQUIRE_EVAL release_branch=${RELEASE_BRANCH:-none} has_anthropic_key=$HAS_ANTHROPIC_KEY has_openai_key=$HAS_OPENAI_KEY has_openrouter_key=$HAS_OPENROUTER_KEY workflow=$WORKFLOW_REF"
 
   rules:
     needs: config
@@ -169,5 +171,6 @@ jobs:
     secrets:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
       JEV_API_KEY: ${{ secrets.JEV_API_KEY }}
       STRSPC_GITHUB_TOKEN: ${{ secrets.STRSPC_GITHUB_TOKEN }}
