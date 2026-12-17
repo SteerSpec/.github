@@ -71,6 +71,15 @@ name: strspc check
 # next PR.
 # `refs: true` runs the citation check (`strspc refs`) after that restore, so
 # it resolves citations against the same rules.
+#
+# `release-promotion: true` marks a pull_request as a release promotion (such
+# as develop into main). The evaluated diff then leaves out `rules-path`: the
+# job writes the PR's diff without it and passes `--diff-file`. strspc sends
+# rule files to the evaluator from 1.59.0, and a promotion folds a rule's
+# Draft add and its later promotion into one change, which a rule about rule
+# lifecycles reads as a violation. Each of those changes was judged on its own
+# PR into the release branch. The caller decides what a promotion is;
+# strspc-required.yml uses the same test as its lifecycle-diff skip.
 # A config read from the head can:
 #   - pick github:// rule sources. The token goes only to the GitHub API, and
 #     only for SteerSpec, the repository owner and STRSPC_TOKEN_OWNERS; any
@@ -106,6 +115,21 @@ on:
         type: string
         required: false
         default: .
+      release-promotion:
+        description: >
+          On a pull_request, leave rules-path out of the evaluated diff,
+          because the PR is a release promotion whose rule changes were each
+          judged on their own PR. The caller decides; the job summary says so.
+        type: boolean
+        required: false
+        default: false
+      rules-path:
+        description: >
+          The realm directory, relative to working-directory, that
+          release-promotion leaves out of the diff.
+        type: string
+        required: false
+        default: rules/
       base:
         description: >
           Git ref to diff against when the event provides none
@@ -531,14 +555,36 @@ jobs:
           BEFORE: ${{ github.event.before }}
           BASE: ${{ inputs.base }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          RELEASE_PROMOTION: ${{ inputs.release-promotion }}
+          RULES_PATH: ${{ inputs.rules-path }}
         run: |
           set -euo pipefail
+          excluded=""
           # After a force-push the previous commit may no longer be reachable
           # from any ref, so fetch-depth: 0 does not guarantee it is present.
           reachable() {
             git cat-file -e "$1^{commit}" 2>/dev/null || git fetch --quiet origin "$1" 2>/dev/null
           }
-          if [ "$EVENT" = "pull_request" ]; then
+          if [ "$EVENT" = "pull_request" ] && [ "$RELEASE_PROMOTION" = "true" ]; then
+            # The PR's own change (HEAD is the merge commit), without the realm.
+            # A path that names nothing still excludes nothing, so check it.
+            rules=${RULES_PATH%/}
+            if [ -z "$rules" ] || [ ! -d "$rules" ]; then
+              echo "::error::release-promotion: rules-path '$RULES_PATH' is not a directory in $(pwd)"
+              exit 1
+            fi
+            reachable "$BASE_SHA" || { echo "::error::release-promotion: the base $BASE_SHA can't be fetched"; exit 1; }
+            merge_base=$(git merge-base "$BASE_SHA" HEAD)
+            diff_file="$RUNNER_TEMP/strspc-promotion.diff"
+            # An exclude-only pathspec keeps the whole tree, as --pr would diff it.
+            # The PR controls .gitattributes, so no attribute may turn its code
+            # into "Binary files differ" or run it through a diff driver.
+            git -c core.attributesFile=/dev/null diff --no-ext-diff --no-textconv --text --no-color \
+              "$merge_base" HEAD -- ":(exclude)$rules" > "$diff_file"
+            mode="diff-file"; ref="$diff_file"; excluded="$rules/"
+            echo "release promotion: $rules/ left out of the evaluated diff ($(grep -c '^diff --git' "$diff_file" || true) files remain)"
+          elif [ "$EVENT" = "pull_request" ]; then
             mode="pr"; ref="$PR_NUMBER"
           elif [ "$EVENT" = "push" ] \
             && [ "$BEFORE" != "0000000000000000000000000000000000000000" ] \
@@ -550,7 +596,7 @@ jobs:
             git fetch --quiet origin "$DEFAULT_BRANCH"
             mode="base"; ref="origin/$DEFAULT_BRANCH"
           fi
-          printf 'mode=%s\nref=%s\n' "$mode" "$ref" >> "$GITHUB_OUTPUT"
+          printf 'mode=%s\nref=%s\nexcluded=%s\n' "$mode" "$ref" "$excluded" >> "$GITHUB_OUTPUT"
 
       - name: Check code changes (evaluated)
         if: inputs.check && steps.key.outputs.has_key == 'true'
@@ -612,6 +658,7 @@ jobs:
           DEPENDABOT: ${{ steps.key.outputs.dependabot }}
           STATIC_ONLY: ${{ inputs.static-only }}
           CORE_VERSION: ${{ inputs.core-version }}
+          EXCLUDED: ${{ steps.target.outputs.excluded }}
         run: |
           if [ "$STATIC_ONLY" = "true" ]; then mode="static-only (static-only input)"
           elif [ "$PROVIDER" = "null" ]; then mode="static-only (evaluator.provider: null)"
@@ -622,5 +669,6 @@ jobs:
           else mode="static-only (${KEY_NAME:-ANTHROPIC_API_KEY} unavailable)"
           fi
           [ -z "$CORE_VERSION" ] || mode="$mode, core $CORE_VERSION instead of the pinned core"
+          [ -z "$EXCLUDED" ] || mode="$mode; release promotion: $EXCLUDED left out of the evaluated diff"
           echo "strspc check: $mode"
           printf '### strspc check\n\n%s\n' "$mode" >> "$GITHUB_STEP_SUMMARY"
